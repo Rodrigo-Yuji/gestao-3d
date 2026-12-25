@@ -48,6 +48,8 @@ export interface Movimento extends Linha {
   valor_centavos: number | null
   motivo: string | null
   data: string
+  /** Preenchido quando veio de uma impressão registrada. */
+  producao_id: string | null
 }
 
 export interface Produto extends Linha {
@@ -151,6 +153,33 @@ export interface Pagamento extends Linha {
   observacao: string | null
 }
 
+/** Uma impressão que terminou. perda = não serviu; reimpressao = refez uma peça que já contava. */
+export interface Producao extends Linha {
+  pedido_id: string | null
+  item_id: string | null
+  variacao_id: string | null
+  descricao: string
+  tipo: 'producao' | 'perda' | 'reimpressao'
+  quantidade: number
+  impressao_min: number
+  custo_mc: number
+  motivo: string | null
+  data: string
+}
+
+/** Entrada ou saída de produtos prontos. */
+export interface Pronto extends Linha {
+  variacao_id: string
+  tipo: 'producao' | 'venda' | 'perda' | 'ajuste' | 'cancelamento'
+  quantidade: number
+  valor_centavos: number | null
+  pedido_id: string | null
+  item_id: string | null
+  producao_id: string | null
+  motivo: string | null
+  data: string
+}
+
 export interface Tabelas {
   configuracoes: Configuracoes
   canais: Canal
@@ -162,6 +191,8 @@ export interface Tabelas {
   pedidos: Pedido
   itens_pedido: ItemPedido
   pagamentos: Pagamento
+  producoes: Producao
+  prontos: Pronto
   anexos: Anexo
 }
 export type NomeTabela = keyof Tabelas
@@ -199,10 +230,6 @@ export const COLUNAS: Record<NomeTabela, Record<string, Regra>> = {
     tipo: umDe('filamento', 'insumo'), nome: textoLivre(80), marca: textoLivre(60), material: textoLivre(40), cor: textoLivre(40),
     unidade: texto(12), preco_centavos: inteiro(), embalagem_mil: vazioOu(numero(1)), minimo_mil: inteiro(), ativo: logico,
   },
-  movimentos: {
-    material_id: texto(64), tipo: umDe('inicial', 'compra', 'uso', 'perda', 'ajuste'), quantidade_mil: numero(-MAX),
-    valor_centavos: inteiro(), motivo: textoLivre(200), data,
-  },
   produtos: { nome: texto(100), categoria: textoLivre(60), descricao: textoLivre(2000), situacao: umDe('rascunho', 'ativo', 'inativo') },
   variacoes: {
     produto_id: texto(64), nome: texto(80), impressao_min: numero(), trabalho_min: numero(),
@@ -238,6 +265,18 @@ export const COLUNAS: Record<NomeTabela, Record<string, Regra>> = {
     pedido_id: texto(64), tipo: umDe('recebido', 'devolvido'), valor_centavos: numero(1),
     forma: umDe('pix', 'dinheiro', 'cartao', 'plataforma', 'outro'), data, observacao: textoLivre(200),
   },
+  producoes: {
+    pedido_id: textoLivre(64), item_id: textoLivre(64), variacao_id: textoLivre(64), descricao: texto(200), tipo: umDe('producao', 'perda', 'reimpressao'),
+    quantidade: numero(1, 100_000), impressao_min: numero(), custo_mc: mc, motivo: textoLivre(200), data,
+  },
+  prontos: {
+    variacao_id: texto(64), tipo: umDe('producao', 'venda', 'perda', 'ajuste', 'cancelamento'), quantidade: numero(-MAX), valor_centavos: inteiro(),
+    pedido_id: textoLivre(64), item_id: textoLivre(64), producao_id: textoLivre(64), motivo: textoLivre(200), data,
+  },
+  movimentos: {
+    material_id: texto(64), tipo: umDe('inicial', 'compra', 'uso', 'perda', 'ajuste'), quantidade_mil: numero(-MAX),
+    valor_centavos: inteiro(), motivo: textoLivre(200), data, producao_id: textoLivre(64),
+  },
   anexos: {
     dono_id: texto(64), tipo: umDe('foto', 'arquivo', 'link'), nome: texto(160), url: vazioOu(urlSegura),
     caminho: textoLivre(64), tamanho: inteiro(), apagado: logico,
@@ -249,5 +288,6 @@ export const TABELAS = Object.keys(COLUNAS) as NomeTabela[]
 export const PADROES: Partial<Record<NomeTabela, Record<string, unknown>>> = {
   configuracoes: Object.fromEntries(Object.keys(COLUNAS.configuracoes).map(c => [c, null])),
   canais: { taxa_fixa_por_unidade: false },
+  movimentos: { producao_id: null },
   anexos: { apagado: false },
 }

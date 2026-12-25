@@ -1,4 +1,4 @@
-import { criar, salvar, type Banco } from './banco'
+import { criar, salvar, type Banco, gravar } from './banco'
 import type { Material, Movimento, TipoMovimento } from './tipos'
 
 export const hoje = () => new Date().toLocaleDateString('sv-SE')
@@ -21,8 +21,8 @@ export const custoMaterial = (m: Material, quantidade_mil: number) =>
 export async function comprar(banco: Banco, m: Material, embalagens: number, preco_centavos: number, data: string) {
   if (!m.embalagem_mil) throw new Error('Preencha o tamanho da embalagem antes de comprar.')
   const embalagem_mil = m.embalagem_mil
-  await banco.transaction('rw', banco.materiais, banco.movimentos, async () => {
-    await criar(banco, 'movimentos', { material_id: m.id, tipo: 'compra', quantidade_mil: embalagens * embalagem_mil, valor_centavos: embalagens * preco_centavos, motivo: null, data })
+  await gravar(banco, async () => {
+    await criar(banco, 'movimentos', { material_id: m.id, tipo: 'compra', quantidade_mil: embalagens * embalagem_mil, valor_centavos: embalagens * preco_centavos, motivo: null, data, producao_id: null })
     // O custo dos produtos segue o preço da última compra.
     if (m.preco_centavos !== preco_centavos) await salvar(banco, 'materiais', m.id, { preco_centavos })
   })
@@ -30,14 +30,14 @@ export async function comprar(banco: Banco, m: Material, embalagens: number, pre
 
 export async function retirar(banco: Banco, m: Material, tipo: Extract<TipoMovimento, 'uso' | 'perda'>, quantidade_mil: number, motivo: string | null, data: string) {
   const custo = tipo === 'perda' ? custoMaterial(m, quantidade_mil) : null
-  await criar(banco, 'movimentos', { material_id: m.id, tipo, quantidade_mil: -quantidade_mil, valor_centavos: custo == null ? null : Math.round(custo), motivo, data })
+  await criar(banco, 'movimentos', { material_id: m.id, tipo, quantidade_mil: -quantidade_mil, valor_centavos: custo == null ? null : Math.round(custo), motivo, data, producao_id: null })
 }
 
 /** Você informa quanto há de verdade; o app registra a diferença. */
 export async function ajustar(banco: Banco, m: Material, contado_mil: number, motivo: string | null, data: string) {
-  await banco.transaction('rw', banco.movimentos, async () => {
+  await gravar(banco, async () => {
     const saldo = somarSaldos(await banco.movimentos.where('material_id').equals(m.id).toArray()).get(m.id) ?? 0
     if (contado_mil !== saldo)
-      await criar(banco, 'movimentos', { material_id: m.id, tipo: 'ajuste', quantidade_mil: contado_mil - saldo, valor_centavos: null, motivo, data })
+      await criar(banco, 'movimentos', { material_id: m.id, tipo: 'ajuste', quantidade_mil: contado_mil - saldo, valor_centavos: null, motivo, data, producao_id: null })
   })
 }

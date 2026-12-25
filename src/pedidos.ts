@@ -1,5 +1,5 @@
 import type { Custo } from './calculo'
-import type { Cliente, CustoCopiado, Etapa, ItemPedido, Pagamento, Pedido, Personalizacao, TipoChave } from './dados/tipos'
+import type { Cliente, CustoCopiado, Etapa, ItemPedido, Pagamento, Pedido, Personalizacao, Producao, Pronto, TipoChave } from './dados/tipos'
 import { dataBR, reais } from './numeros'
 
 export const ETAPAS: [Etapa, string][] = [
@@ -33,10 +33,34 @@ export interface Resumo {
   subtotal: number; desconto: number; produtos: number; total: number
   custo: number; trabalho: number; taxa: number; fixa: number; imposto: number; frete: number; lucro: number; margem: number | null
   recebido: number; aReceber: number; aDevolver: number; faltando: string[]
+  /** Com o gasto de verdade: perdas e reimpressões entram, a % de falhas não. */
+  perdas: number; custoReal: number; lucroReal: number
+}
+
+export interface Feito { producoes: Producao[]; prontos: Pronto[] }
+const somaQtd = (l: { quantidade: number }[]) => l.reduce((t, x) => t + x.quantidade, 0)
+
+/** Peças do item já prontas: impressas para ele ou tiradas do estoque de prontos. */
+export const pecasFeitas = (item: string, { producoes, prontos }: Feito) =>
+  somaQtd(producoes.filter(x => x.item_id === item && x.tipo === 'producao')) - somaQtd(prontos.filter(x => x.item_id === item && x.tipo === 'venda'))
+export const pecasFaltando = (i: ItemPedido, f: Feito) => Math.max(0, i.quantidade - pecasFeitas(i.id, f))
+
+/** Custo do item com o que foi gasto de verdade. O que ainda não foi impresso entra pelo previsto, sem a % de falhas. */
+export function gastoReal(i: ItemPedido, { producoes, prontos }: Feito, cancelado: boolean) {
+  const dele = producoes.filter(x => x.item_id === i.id), boas = dele.filter(x => x.tipo === 'producao')
+  const custo = (l: Producao[]) => l.reduce((t, x) => t + x.custo_mc, 0) / 1000
+  const n = somaQtd(boas), perdas = custo(dele.filter(x => x.tipo !== 'producao'))
+  if (cancelado) {
+    // Peças guardadas nos prontos continuam valendo; o resto virou prejuízo.
+    const guardadas = somaQtd(prontos.filter(x => x.item_id === i.id && (x.tipo === 'cancelamento' || x.tipo === 'venda')))
+    return { perdas, custo: perdas + custo(boas) * (n ? 1 - Math.min(1, Math.max(0, guardadas) / n) : 0) }
+  }
+  const previsto = custoUnitario(i.custo) - (i.custo.falhas_mc + i.custo.trabalho_mc) / 1000
+  return { perdas, custo: perdas + custo(boas) + previsto * Math.max(0, i.quantidade - n) + (i.custo.trabalho_mc * i.quantidade) / 1000 }
 }
 
 /** Em centavos. Taxa e imposto incidem sobre os produtos já com desconto, sem o frete. */
-export function resumir(p: Pedido, itens: ItemPedido[], pagamentos: Pagamento[]): Resumo {
+export function resumir(p: Pedido, itens: ItemPedido[], pagamentos: Pagamento[], feito: Feito = { producoes: [], prontos: [] }): Resumo {
   const soma = <T,>(l: T[], f: (x: T) => number) => l.reduce((t, x) => t + f(x), 0)
   const subtotal = soma(itens, i => i.preco_centavos * i.quantidade)
   const desconto = Math.min(subtotal, p.desconto_bp == null ? p.desconto_centavos : Math.round((subtotal * p.desconto_bp) / 10_000))
@@ -51,12 +75,15 @@ export function resumir(p: Pedido, itens: ItemPedido[], pagamentos: Pagamento[])
   const lucro = produtos + frete - custo - taxa - fixa - imposto
   const recebido = soma(pagamentos, x => (x.tipo === 'recebido' ? x.valor_centavos : -x.valor_centavos))
   const devido = p.etapa === 'cancelado' ? 0 : total
+  const reais = itens.map(i => gastoReal(i, feito, p.etapa === 'cancelado'))
+  const custoReal = soma(reais, x => x.custo), perdas = soma(reais, x => x.perdas)
   const faltando = new Set(itens.flatMap(i => i.custo.faltando))
   if (p.taxa_bp == null || p.taxa_fixa_centavos == null) faltando.add('taxa do canal')
   if (p.imposto_bp == null) faltando.add('imposto')
   return {
     subtotal, desconto, produtos, total, custo, trabalho, taxa, fixa, imposto, frete, lucro, margem: produtos ? lucro / produtos : null,
     recebido, aReceber: p.etapa === 'orcamento' ? 0 : Math.max(0, devido - recebido), aDevolver: Math.max(0, recebido - devido), faltando: [...faltando],
+    perdas, custoReal, lucroReal: p.etapa === 'cancelado' ? -custoReal : produtos + frete - custoReal - taxa - fixa - imposto,
   }
 }
 

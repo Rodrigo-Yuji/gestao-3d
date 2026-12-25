@@ -16,6 +16,7 @@ import { ItemAberto } from './telas/Item'
 import { PedidoAberto } from './telas/Pedido'
 import { Orcamento } from './telas/Orcamento'
 import { Pedidos } from './telas/Pedidos'
+import { Producao } from './telas/Producao'
 import { ProdutoAberto, Produtos, VariacaoAberta } from './telas/Produtos'
 import { Icone, type NomeIcone } from './ui/pecas'
 
@@ -64,7 +65,7 @@ const Carregando = ({ texto }: { texto: string }) => <main className="carregando
 
 // No celular, os itens marcados ficam dentro de Mais.
 const MENU: [string, NomeIcone, string, string?][] = [
-  ['/', 'inicio', 'Início'], ['/pedidos', 'pedidos', 'Pedidos'], ['/clientes', 'clientes', 'Clientes', 'so-computador'], ['/calculadora', 'calculadora', 'Calcular'], ['/produtos', 'produtos', 'Produtos'], ['/estoque', 'estoque', 'Estoque', 'so-computador'],
+  ['/', 'inicio', 'Início'], ['/pedidos', 'pedidos', 'Pedidos'], ['/clientes', 'clientes', 'Clientes', 'so-computador'], ['/producao', 'producao', 'Produção'], ['/calculadora', 'calculadora', 'Calcular', 'so-computador'], ['/produtos', 'produtos', 'Produtos'], ['/estoque', 'estoque', 'Estoque', 'so-computador'],
   ['/custos', 'custos', 'Custos', 'so-computador'], ['/canais', 'canais', 'Canais', 'so-computador'], ['/mais', 'mais', 'Mais'],
 ]
 
@@ -117,6 +118,7 @@ function Aberto({ usuario, esquecer }: { usuario: Usuario | null; esquecer: () =
               <Route path="/itens/:id" element={<ItemAberto />} />
               <Route path="/clientes" element={<Clientes />} />
               <Route path="/clientes/:id" element={<ClienteAberto />} />
+              <Route path="/producao" element={<Producao />} />
               <Route path="/calculadora" element={<Calculadora />} />
               <Route path="/produtos" element={<Produtos />} />
               <Route path="/produtos/:id" element={<ProdutoAberto />} />

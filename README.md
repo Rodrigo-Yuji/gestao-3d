@@ -24,3 +24,4 @@ Os arquivos em `supabase/` são executados em ordem no SQL Editor. Endereço e c
 - Pedidos guardam uma cópia do custo, das taxas e do imposto do dia. As contas e regras ficam em `src/pedidos.ts`; as gravações, em `src/dados/vendas.ts`.
 - A venda conta quando o orçamento é aceito (`aceito_em`). Taxa e imposto incidem sobre os produtos com desconto, sem o frete.
 - Apagar dados pessoais de um cliente limpa os registros e remove os arquivos do Storage; os valores dos pedidos ficam.
+- Produção: cada impressão registrada baixa o estoque com o gasto real. Perdas e reimpressões entram no lucro real; a porcentagem de falhas serve só para o preço. Regras em `src/dados/producao.ts`.

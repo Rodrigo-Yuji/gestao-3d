@@ -1,6 +1,6 @@
 import { calcularCusto } from '../calculo'
-import { copiarCusto, emAberto, impedimento } from '../pedidos'
-import { criar, salvar, type Banco, type DadosDe } from './banco'
+import { copiarCusto, emAberto, impedimento, pecasFeitas, type Feito } from '../pedidos'
+import { criar, mandarParaLixeira, salvar, type Banco, type DadosDe, gravar } from './banco'
 import { lerCatalogo, nomeVariacao } from './catalogo'
 import { hoje } from './estoque'
 import type { Canal, Cliente, Etapa, ItemPedido, Pedido } from './tipos'
@@ -9,6 +9,10 @@ export const vivos = <T extends { excluido_em: number | null }>(l: T[]) => l.fil
 export const itensDe = async (b: Banco, pedido: string) =>
   vivos(await b.itens_pedido.where('pedido_id').equals(pedido).toArray()).sort((x, y) => x.descricao.localeCompare(y.descricao, 'pt-BR') || (x.id < y.id ? -1 : 1))
 export const pagamentosDe = async (b: Banco, pedido: string) => vivos(await b.pagamentos.where('pedido_id').equals(pedido).toArray()).sort((x, y) => (x.data < y.data ? -1 : 1))
+
+export const feitoDe = async (b: Banco, pedido: string): Promise<Feito> => ({
+  producoes: vivos(await b.producoes.where('pedido_id').equals(pedido).toArray()), prontos: vivos(await b.prontos.where('pedido_id').equals(pedido).toArray()),
+})
 
 export const copiarCanal = (c: Canal | undefined) => ({
   canal_id: c?.id ?? null, canal_nome: c?.nome ?? null, taxa_bp: c?.taxa_bp ?? null, taxa_fixa_centavos: c?.taxa_fixa_centavos ?? null, taxa_fixa_por_unidade: c?.taxa_fixa_por_unidade ?? false,
@@ -20,7 +24,7 @@ export const clienteNovo = (nome: string): DadosDe<'clientes'> =>
   ({ nome, contato: null, whatsapp: null, instagram: null, email: null, documento: null, endereco: null, observacoes: null, anonimizado: false })
 
 export async function criarPedido(b: Banco, cliente: { id: string } | { nome: string } | null) {
-  return b.transaction('rw', [b.pedidos, b.clientes, b.canais, b.configuracoes], async () => {
+  return gravar(b, async () => {
     const cliente_id = !cliente ? null : 'id' in cliente ? cliente.id : await criar(b, 'clientes', clienteNovo(cliente.nome))
     const numero = (await b.pedidos.toArray()).reduce((m, p) => Math.max(m, p.numero), 0) + 1
     const canais = vivos(await b.canais.toArray()).filter(c => c.ativo)
@@ -46,7 +50,7 @@ export async function adicionarProduto(b: Banco, pedido_id: string, variacao_id:
 export async function atualizarCustos(b: Banco, p: Pedido) {
   const c = await lerCatalogo(b)
   const canal = p.canal_id ? await b.canais.get(p.canal_id) : undefined
-  await b.transaction('rw', b.pedidos, b.itens_pedido, async () => {
+  await gravar(b, async () => {
     await salvar(b, 'pedidos', p.id, { ...(canal ? copiarCanal(canal) : {}), imposto_bp: c.config?.imposto_bp ?? null })
     for (const i of await itensDe(b, p.id)) {
       const v = i.variacao_id ? c.variacoes.get(i.variacao_id) : undefined
@@ -61,12 +65,23 @@ export async function temPrevia(b: Banco, p: Pedido) {
 }
 
 /** Muda a etapa ou devolve o motivo de não poder. */
-export async function mudarEtapa(b: Banco, id: string, nova: Etapa, motivo = ''): Promise<string> {
-  return b.transaction('rw', b.pedidos, b.itens_pedido, b.anexos, async () => {
+export async function mudarEtapa(b: Banco, id: string, nova: Etapa, motivo = '', guardar = false): Promise<string> {
+  return gravar(b, async () => {
     const p = await b.pedidos.get(id)
     if (!p || p.excluido_em) return 'Pedido não encontrado.'
     const erro = nova === 'cancelado' && !motivo.trim() ? 'Informe o motivo do cancelamento.' : impedimento(p, await itensDe(b, id), await temPrevia(b, p), nova)
     if (erro) return erro
+    if (nova === 'cancelado' && p.etapa !== 'cancelado') {
+      // O que veio dos prontos volta. O que foi impresso só volta se você quiser guardar.
+      const feito = await feitoDe(b, id)
+      for (const i of await itensDe(b, id)) {
+        const dosProntos = -feito.prontos.filter(x => x.item_id === i.id && x.tipo === 'venda').reduce((t, x) => t + x.quantidade, 0)
+        const volta = guardar ? pecasFeitas(i.id, feito) : dosProntos
+        if (i.variacao_id && volta > 0) await criar(b, 'prontos', { variacao_id: i.variacao_id, tipo: 'cancelamento', quantidade: volta, valor_centavos: null, pedido_id: id, item_id: i.id, producao_id: null, motivo: null, data: hoje() })
+      }
+    }
+    if (p.etapa === 'cancelado' && nova !== 'cancelado')
+      for (const x of vivos(await b.prontos.where('pedido_id').equals(id).toArray())) if (x.tipo === 'cancelamento') await mandarParaLixeira(b, 'prontos', x.id)
     await salvar(b, 'pedidos', id, {
       etapa: nova,
       // A venda passa a contar quando o cliente aceita. Cancelado guarda a data, mas não conta.
@@ -79,7 +94,7 @@ export async function mudarEtapa(b: Banco, id: string, nova: Etapa, motivo = '')
 }
 
 export async function salvarItem(b: Banco, i: ItemPedido, dados: Partial<DadosDe<'itens_pedido'>>) {
-  await b.transaction('rw', b.itens_pedido, b.pedidos, async () => {
+  await gravar(b, async () => {
     await salvar(b, 'itens_pedido', i.id, dados)
     if ('personalizacao' in dados && JSON.stringify(dados.personalizacao) !== JSON.stringify(i.personalizacao)) await salvar(b, 'pedidos', i.pedido_id, REFAZER_CHECKLIST)
   })
@@ -106,7 +121,7 @@ export async function exportarCliente(b: Banco, c: Cliente) {
 
 /** LGPD: apaga os dados pessoais de vez e mantém os valores dos pedidos. */
 export async function apagarDadosPessoais(b: Banco, id: string): Promise<string> {
-  return b.transaction('rw', [b.clientes, b.pedidos, b.itens_pedido, b.pagamentos, b.anexos, b.arquivos, b.apagar], async () => {
+  return gravar(b, async () => {
     const pedidos = await b.pedidos.where('cliente_id').equals(id).toArray()
     const abertos = vivos(pedidos).filter(emAberto)
     if (abertos.length) return `Entregue ou cancele antes: ${abertos.map(p => `nº ${p.numero}`).join(', ')}.`
@@ -116,6 +131,9 @@ export async function apagarDadosPessoais(b: Banco, id: string): Promise<string>
       const itens = await b.itens_pedido.where('pedido_id').equals(p.id).toArray()
       for (const i of itens) await salvar(b, 'itens_pedido', i.id, { personalizacao: null, ...(i.variacao_id ? {} : { descricao: 'Item avulso' }) }, i.excluido_em)
       for (const x of await b.pagamentos.where('pedido_id').equals(p.id).toArray()) await salvar(b, 'pagamentos', x.id, { observacao: null }, x.excluido_em)
+      for (const x of await b.producoes.where('pedido_id').equals(p.id).toArray()) await salvar(b, 'producoes', x.id, { motivo: x.motivo && 'Removido', ...(x.variacao_id ? {} : { descricao: 'Item avulso' }) }, x.excluido_em)
+      for (const x of (await b.producoes.where('pedido_id').equals(p.id).toArray()).filter(y => !y.variacao_id))
+        for (const m of await b.movimentos.where('producao_id').equals(x.id).toArray()) await salvar(b, 'movimentos', m.id, { motivo: null }, m.excluido_em)
       for (const a of await b.anexos.where('dono_id').anyOf([p.id, ...itens.map(i => i.id)]).toArray()) {
         await salvar(b, 'anexos', a.id, { nome: 'Removido', apagado: true, ...(a.tipo === 'link' ? { url: 'https://removido.invalid' } : {}) }, a.excluido_em ?? Date.now())
         if (a.caminho) { await b.arquivos.delete(a.caminho); await b.apagar.put({ caminho: a.caminho }) }

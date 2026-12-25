@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { calcularCusto } from '../calculo'
-import { criar, mandarParaLixeira, salvar } from '../dados/banco'
+import { criar, mandarParaLixeira, salvar, gravar } from '../dados/banco'
 import { duplicarProduto, kitsQueUsam, nomeVariacao, useCatalogo, type CatalogoCompleto } from '../dados/catalogo'
 import { useDados } from '../dados/contexto'
 import type { Produto, Variacao } from '../dados/tipos'
@@ -31,7 +31,7 @@ export function Produtos() {
     e.preventDefault()
     if (!novo?.trim()) return
     const nome = novo.trim()
-    const id = await banco.transaction('rw', banco.produtos, banco.variacoes, async () => {
+    const id = await gravar(banco, async () => {
       const p = await criar(banco, 'produtos', { nome, categoria: null, descricao: null, situacao: 'rascunho' })
       await criar(banco, 'variacoes', { ...FICHA_VAZIA, produto_id: p, nome: 'Básica' })
       return p

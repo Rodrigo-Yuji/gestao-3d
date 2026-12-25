@@ -81,6 +81,7 @@ export function Janela({ titulo, fechar, children }: { titulo: string; fechar: (
 }
 
 const DESENHOS = {
+  producao: 'M4 4h16v16H4zM8 8h8M12 8v4M10 12h4l-2 2.5zM7 17h10',
   pedidos: 'M6 4h12v17H6zM9 2.5h6v3H9zM9 10h6M9 13.5h6M9 17h4',
   clientes: 'M9 5a3.5 3.5 0 100 7 3.5 3.5 0 000-7M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5M16 5.5a3 3 0 010 6M18 15c2 .7 3.5 2.4 3.5 5',
   inicio: 'M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6',

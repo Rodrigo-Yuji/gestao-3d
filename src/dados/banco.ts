@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie'
-import { TABELAS, type Anexo, type Canal, type Cliente, type Configuracoes, type ItemPedido, type Linha, type Material, type Movimento, type NomeTabela, type Pagamento, type Pedido, type Produto, type Tabelas, type Variacao } from './tipos'
+import { TABELAS, type Anexo, type Canal, type Cliente, type Configuracoes, type ItemPedido, type Linha, type Material, type Movimento, type NomeTabela, type Pagamento, type Pedido, type Producao, type Produto, type Pronto, type Tabelas, type Variacao } from './tipos'
 
 /** Conteúdo de um anexo guardado no aparelho. enviar = 1 enquanto não subiu. */
 export interface Arquivo { caminho: string; blob: Blob; enviar: 0 | 1 }
@@ -15,6 +15,8 @@ export class Banco extends Dexie {
   pedidos!: Table<Pedido, string>
   itens_pedido!: Table<ItemPedido, string>
   pagamentos!: Table<Pagamento, string>
+  producoes!: Table<Producao, string>
+  prontos!: Table<Pronto, string>
   anexos!: Table<Anexo, string>
   arquivos!: Table<Arquivo, string>
   /** Arquivos a apagar do servidor (LGPD). */
@@ -39,6 +41,11 @@ export class Banco extends Dexie {
       pagamentos: 'id, pendente, pedido_id',
       apagar: 'caminho',
     })
+    this.version(4).stores({
+      producoes: 'id, pendente, pedido_id',
+      prontos: 'id, pendente, variacao_id, pedido_id, producao_id',
+      movimentos: 'id, pendente, material_id, producao_id',
+    })
   }
 
   tabela(nome: NomeTabela) {
@@ -47,6 +54,9 @@ export class Banco extends Dexie {
 }
 
 export type DadosDe<N extends NomeTabela> = Omit<Tabelas[N], keyof Linha>
+
+/** Várias gravações que valem juntas ou não valem. */
+export const gravar = <T,>(banco: Banco, tarefa: () => Promise<T>) => banco.transaction('rw', banco.tables, tarefa) as Promise<T>
 
 /** Grava no aparelho e marca para envio. Nunca depende de internet. */
 export async function salvar<N extends NomeTabela>(banco: Banco, nome: N, id: string, dados: Partial<DadosDe<N>>, excluido_em: number | null = null) {

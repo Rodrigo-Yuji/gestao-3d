@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { criar, mandarParaLixeira, salvar } from '../dados/banco'
+import { criar, mandarParaLixeira, salvar, gravar } from '../dados/banco'
 import { useCatalogo, nomeVariacao, usosDoMaterial } from '../dados/catalogo'
 import { useDados } from '../dados/contexto'
 import { ajustar, comprar, custoMaterial, estoqueBaixo, hoje, nomeMaterial, retirar, somarSaldos } from '../dados/estoque'
@@ -84,10 +84,10 @@ function EditarMaterial({ tipo, material: m, fechar }: { tipo: Tipo; material: M
       unidade: filamento ? 'g' : t.unidade.trim(), preco_centavos: preco!, embalagem_mil: embalagem!, minimo_mil: minimo!, ativo,
     }
     let id = m?.id
-    await banco.transaction('rw', banco.materiais, banco.movimentos, async () => {
+    await gravar(banco, async () => {
       if (id) return salvar(banco, 'materiais', id, dados)
       id = await criar(banco, 'materiais', dados)
-      if (inicial) await criar(banco, 'movimentos', { material_id: id, tipo: 'inicial', quantidade_mil: inicial, valor_centavos: null, motivo: null, data: hoje() })
+      if (inicial) await criar(banco, 'movimentos', { material_id: id, tipo: 'inicial', quantidade_mil: inicial, valor_centavos: null, motivo: null, data: hoje(), producao_id: null })
     })
     fechar(id)
   }
@@ -154,7 +154,8 @@ export function MaterialAberto() {
           <li key={x.id} className="linha">
             <span className="cresce"><strong>{NOMES[x.tipo]}</strong><small>{x.data.split('-').reverse().join('/')}{x.valor_centavos != null && `, ${reais(x.valor_centavos)}`}{x.motivo && `, ${x.motivo}`}</small></span>
             <span className="numero">{x.quantidade_mil > 0 && '+'}{quantia(x.quantidade_mil, m.unidade)}</span>
-            <button className="texto" aria-label={`Desfazer ${NOMES[x.tipo]}`} onClick={() => mandarParaLixeira(banco, 'movimentos', x.id)}>Desfazer</button>
+            {x.producao_id ? <Link className="botao-texto" to="/producao">Produção</Link>
+              : <button className="texto" aria-label={`Desfazer ${NOMES[x.tipo]}`} onClick={() => mandarParaLixeira(banco, 'movimentos', x.id)}>Desfazer</button>}
           </li>
         ))}</ul>}
       </section>

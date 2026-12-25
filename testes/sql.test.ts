@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from 'vitest'
 
 const ANA = '00000000-0000-0000-0000-00000000000a'
 const BIA = '00000000-0000-0000-0000-00000000000b'
-const sql = ['001_base', '002_estoque_produtos', '003_vendas'].map(f => readFileSync(`supabase/${f}.sql`, 'utf8')).join('\n')
+const sql = ['001_base', '002_estoque_produtos', '003_vendas', '004_producao'].map(f => readFileSync(`supabase/${f}.sql`, 'utf8')).join('\n')
 let db: PGlite
 
 async function como<T>(papel: 'authenticated' | 'anon', uid: string, comando: string) {
@@ -66,7 +66,7 @@ it('toda tabela tem RLS ligada e fechada para quem não entrou', async () => {
   const { rows } = await db.query<{ relname: string; relrowsecurity: boolean; anon: boolean; apagar: boolean }>(`
     select relname, relrowsecurity, has_table_privilege('anon', oid, 'select') anon, has_table_privilege('authenticated', oid, 'delete') apagar
     from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`)
-  expect(rows.length).toBe(11)
+  expect(rows.length).toBe(13)
   for (const r of rows) expect(r).toMatchObject({ relrowsecurity: true, anon: false, apagar: false })
 })
 
@@ -106,4 +106,12 @@ it('só o dono apaga o próprio arquivo', async () => {
   await como('authenticated', ANA, `insert into storage.objects values ('anexos', '${ANA}/logo')`)
   expect(await como('authenticated', BIA, `delete from storage.objects where name = '${ANA}/logo' returning name`)).toEqual([])
   expect(await como('authenticated', ANA, `delete from storage.objects where name = '${ANA}/logo' returning name`)).toHaveLength(1)
+})
+
+it('produção liga só dados do próprio usuário e exige motivo na perda', async () => {
+  const prod = (id: string, tipo: string, motivo = 'null') => `insert into producoes (id, pedido_id, item_id, descricao, tipo, quantidade, impressao_min, custo_mc, motivo, data, alterado_em) values ('${id}', 'p1', 'i', 'Placa', '${tipo}', 1, 60, 3000000000, ${motivo}, '2026-12-25', 1) returning id`
+  expect(await como('authenticated', ANA, prod('x1', 'producao'))).toHaveLength(1)
+  await expect(como('authenticated', BIA, prod('x1', 'producao'))).rejects.toThrow(/foreign key/)
+  await expect(como('authenticated', ANA, prod('x2', 'perda'))).rejects.toThrow(/check/)
+  await expect(como('authenticated', ANA, `insert into movimentos (id, material_id, tipo, quantidade_mil, data, alterado_em, producao_id) values ('mx', 'm1', 'uso', -5, '2026-12-25', 1, 'nada')`)).rejects.toThrow(/foreign key/)
 })

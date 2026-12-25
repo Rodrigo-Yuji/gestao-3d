@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { restaurarDaLixeira, salvar, type Banco } from '../dados/banco'
 import { nomeMaterial } from '../dados/estoque'
+import { desfazerProducao } from '../dados/producao'
 import type { NomeTabela } from '../dados/tipos'
 import { criarBackup, lerBackup, restaurarBackup, type Backup } from '../dados/backup'
 import { useDados } from '../dados/contexto'
@@ -15,8 +16,8 @@ import { aplicarTema, temaAtual, type Tema } from '../ui/tema'
 const TEMAS: [Tema, string][] = [['sistema', 'Automático'], ['claro', 'Claro'], ['escuro', 'Escuro']]
 
 async function lerLixeira(banco: Banco) {
-  const [clientes, pedidos, itensPedido, pagamentos, canais, materiais, movimentos, produtos, variacoes, anexos] = await Promise.all([
-    banco.clientes.toArray(), banco.pedidos.toArray(), banco.itens_pedido.toArray(), banco.pagamentos.toArray(),
+  const [producoes, prontos, clientes, pedidos, itensPedido, pagamentos, canais, materiais, movimentos, produtos, variacoes, anexos] = await Promise.all([
+    banco.producoes.toArray(), banco.prontos.toArray(), banco.clientes.toArray(), banco.pedidos.toArray(), banco.itens_pedido.toArray(), banco.pagamentos.toArray(),
     banco.canais.toArray(), banco.materiais.toArray(), banco.movimentos.toArray(), banco.produtos.toArray(), banco.variacoes.toArray(), banco.anexos.toArray()])
   const material = new Map(materiais.map(m => [m.id, nomeMaterial(m)]))
   const produto = new Map(produtos.map(p => [p.id, p.nome]))
@@ -31,7 +32,10 @@ async function lerLixeira(banco: Banco) {
   juntar('pagamentos', 'Pagamento', pagamentos, p => `${numero.get(p.pedido_id)}: ${reais(p.valor_centavos)}`)
   juntar('canais', 'Canal', canais, c => c.nome)
   juntar('materiais', 'Material', materiais, nomeMaterial)
-  juntar('movimentos', 'Movimento de estoque', movimentos, m => material.get(m.material_id) ?? 'Material')
+  juntar('producoes', 'Impressão', producoes, p => `${p.quantidade}x ${p.descricao}`)
+  // O que veio de uma impressão volta junto com ela; o que veio de um cancelamento, ao reabrir o pedido.
+  juntar('prontos', 'Produtos prontos', prontos.filter(x => !x.producao_id && x.tipo !== 'cancelamento'), () => 'Movimento de prontos')
+  juntar('movimentos', 'Movimento de estoque', movimentos.filter(m => !m.producao_id), m => material.get(m.material_id) ?? 'Material')
   juntar('produtos', 'Produto', produtos, p => p.nome)
   juntar('variacoes', 'Variação', variacoes, v => `${produto.get(v.produto_id) ?? 'Produto'} (${v.nome})`)
   juntar('anexos', 'Anexo', anexos.filter(a => !a.apagado), a => a.nome)
@@ -94,6 +98,7 @@ export function Mais() {
     <>
       <h1>Mais</h1>
       <ul className="lista cartao so-celular">
+        <li><Link to="/calculadora"><strong className="cresce">Calculadora de preço</strong><span aria-hidden="true">›</span></Link></li>
         <li><Link to="/clientes"><strong className="cresce">Clientes</strong><span aria-hidden="true">›</span></Link></li>
         <li><Link to="/estoque"><strong className="cresce">Estoque</strong><span aria-hidden="true">›</span></Link></li>
         <li><Link to="/custos"><strong className="cresce">Custos</strong><span aria-hidden="true">›</span></Link></li>
@@ -121,7 +126,7 @@ export function Mais() {
         {lixo.length === 0 ? <p className="suave">A lixeira está vazia.</p> : (
           <ul className="lista">{lixo.map(i => (
             <li key={i.tabela + i.id} className="linha"><span className="cresce"><strong>{i.nome}</strong><small>{i.tipo}, excluído em {new Date(i.quando).toLocaleDateString('pt-BR')}</small></span>
-              <button onClick={() => restaurarDaLixeira(banco, i.tabela, i.id)}>Restaurar</button></li>
+              <button onClick={() => (i.tabela === 'producoes' ? desfazerProducao(banco, i.id, true) : restaurarDaLixeira(banco, i.tabela, i.id))}>Restaurar</button></li>
           ))}</ul>
         )}
       </section>

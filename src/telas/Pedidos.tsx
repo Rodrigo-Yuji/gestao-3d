@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useNavigate } from 'react-router-dom'
 import { useDados } from '../dados/contexto'
 import { hoje } from '../dados/estoque'
-import type { Cliente, ItemPedido, Pagamento, Pedido } from '../dados/tipos'
+import type { Cliente, ItemPedido, Pagamento, Pedido, Producao, Pronto } from '../dados/tipos'
 import { criarPedido, mudarEtapa, vivos } from '../dados/vendas'
 import { dataBR, reais } from '../numeros'
 import { atrasado, emAberto, ETAPAS, nomeEtapa, proximaEtapa, resumir, type Resumo } from '../pedidos'
@@ -23,10 +23,11 @@ export function useVendas(): VendaAberta[] | undefined {
   const { banco } = useDados()
   return useLiveQuery(async () => {
     const [pedidos, clientes, itens, pagamentos] = await Promise.all([banco.pedidos.toArray(), banco.clientes.toArray(), banco.itens_pedido.toArray(), banco.pagamentos.toArray()])
+    const producoes = agrupar(vivos(await banco.producoes.toArray()).filter(x => x.pedido_id) as (Producao & { pedido_id: string })[]), prontos = agrupar(vivos(await banco.prontos.toArray()).filter(x => x.pedido_id) as (Pronto & { pedido_id: string })[])
     const nomes = new Map(clientes.map(c => [c.id, c])), is = agrupar(vivos(itens)), ps = agrupar<Pagamento>(vivos(pagamentos))
     return vivos(pedidos).map(pedido => {
       const deste = is.get(pedido.id) ?? []
-      return { pedido, cliente: nomes.get(pedido.cliente_id ?? ''), itens: deste, resumo: resumir(pedido, deste, ps.get(pedido.id) ?? []) }
+      return { pedido, cliente: nomes.get(pedido.cliente_id ?? ''), itens: deste, resumo: resumir(pedido, deste, ps.get(pedido.id) ?? [], { producoes: producoes.get(pedido.id) ?? [], prontos: prontos.get(pedido.id) ?? [] }) }
     }).sort((a, b) => (a.pedido.prazo ?? '9999').localeCompare(b.pedido.prazo ?? '9999') || b.pedido.numero - a.pedido.numero)
   }, [banco])
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { criar, mandarParaLixeira } from '../dados/banco'
+import { criar, mandarParaLixeira, gravar } from '../dados/banco'
 import { useDados } from '../dados/contexto'
 import { abrirArquivo } from '../dados/supabase'
 import { urlSegura, type Anexo } from '../dados/tipos'
@@ -61,7 +61,7 @@ export function Anexos({ dono, titulo = 'Foto e arquivos', comFoto = true, aoMud
       const blob = tipo === 'foto' ? await reduzir(f) : f
       if (blob.size > LIMITE) return setErro('O arquivo passa de 20 MB. Guarde no Google Drive e adicione o link.')
       const caminho = crypto.randomUUID()
-      await banco.transaction('rw', banco.anexos, banco.arquivos, async () => {
+      await gravar(banco, async () => {
         if (tipo === 'foto' && atual) await mandarParaLixeira(banco, 'anexos', atual.id)
         await banco.arquivos.put({ caminho, blob, enviar: 1 })
         await criar(banco, 'anexos', { dono_id: dono, tipo, nome: f.name.slice(-160), url: null, caminho, tamanho: blob.size, apagado: false })

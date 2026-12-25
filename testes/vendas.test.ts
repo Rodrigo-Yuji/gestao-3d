@@ -3,28 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { Banco, contarPendentes, criar, salvar } from '../src/dados/banco'
 import { criarBackup, lerBackup, restaurarBackup } from '../src/dados/backup'
 import { sincronizar } from '../src/dados/sincronizar'
-import type { Personalizacao } from '../src/dados/tipos'
-import { adicionarProduto, apagarDadosPessoais, atualizarCustos, criarPedido, exportarCliente, itensDe, mudarEtapa, pagamentosDe, salvarItem } from '../src/dados/vendas'
-import { crc16, custoAvulso, custoUnitario, lerPix, linkWhatsApp, normalizarChave, PERSONALIZACAO_VAZIA, resumir, textoOrcamento } from '../src/pedidos'
-import { CONFIG, PLA } from './exemplos'
+import { apagarDadosPessoais, atualizarCustos, criarPedido, exportarCliente, itensDe, mudarEtapa } from '../src/dados/vendas'
+import { crc16, custoAvulso, custoUnitario, lerPix, linkWhatsApp, normalizarChave, resumir, textoOrcamento } from '../src/pedidos'
+import { loja } from './loja'
 import { Servidor } from './servidor'
 
 let n = 0
-/** Placa: 100 g de PLA (R$ 10), 1 h de impressão e 6 min de trabalho (R$ 3). Custo: (10 + 0,10 + 0,50) x 1,1 + 3 = R$ 14,66. */
-async function loja() {
-  const b = new Banco(`vendas-${n++}`)
-  await salvar(b, 'configuracoes', 'padrao', CONFIG)
-  await criar(b, 'canais', { nome: 'Loja', taxa_bp: 1000, taxa_fixa_centavos: 200, taxa_fixa_por_unidade: false, ativo: true })
-  const material_id = await criar(b, 'materiais', PLA)
-  const produto_id = await criar(b, 'produtos', { nome: 'Placa', categoria: null, descricao: null, situacao: 'ativo' })
-  const variacao = await criar(b, 'variacoes', { produto_id, nome: 'Pix', impressao_min: 60, trabalho_min: 6, itens: [{ material_id, quantidade_mil: 90_000, descarte_mil: 10_000 }], componentes: [], preco_centavos: 5000, ativa: true })
-  const pedido = await criarPedido(b, { nome: 'Maria' })
-  const item = await adicionarProduto(b, pedido, variacao, 2, 5000)
-  const ler = async () => { const p = (await b.pedidos.get(pedido))!; return { p, itens: await itensDe(b, pedido), r: resumir(p, await itensDe(b, pedido), await pagamentosDe(b, pedido)) } }
-  const personalizar = async (d: Partial<Personalizacao>) => salvarItem(b, (await b.itens_pedido.get(item))!, { personalizacao: { ...PERSONALIZACAO_VAZIA, ...d } })
-  const pagar = (tipo: 'recebido' | 'devolvido', valor_centavos: number) => criar(b, 'pagamentos', { pedido_id: pedido, tipo, valor_centavos, forma: 'pix', data: '2026-12-25', observacao: 'da Maria' })
-  return { b, pedido, item, material_id, ler, personalizar, pagar }
-}
 const pix = (chave = 'maria@loja.com') => {
   const campo = (id: string, v: string) => id + String(v.length).padStart(2, '0') + v
   const t = campo('00', '01') + campo('26', campo('00', 'br.gov.bcb.pix') + campo('01', chave)) + '52040000530398654041.005802BR' + campo('59', 'MARIA SILVA') + campo('60', 'SAO PAULO') + '62070503***6304'

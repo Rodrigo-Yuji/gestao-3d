@@ -1,17 +1,18 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { criar, mandarParaLixeira, salvar } from '../dados/banco'
+import { criar, mandarParaLixeira, salvar, gravar } from '../dados/banco'
 import { nomeVariacao, useCatalogo, variacoesVivas } from '../dados/catalogo'
 import { useDados } from '../dados/contexto'
 import { hoje } from '../dados/estoque'
 import type { Anexo, Canal, Cliente, Etapa, ItemPedido, Pagamento, Pedido } from '../dados/tipos'
-import { adicionarProduto, atualizarCustos, copiarCanal, itensDe, mudarEtapa, pagamentosDe, vivos } from '../dados/vendas'
+import { adicionarProduto, atualizarCustos, copiarCanal, feitoDe, itensDe, mudarEtapa, pagamentosDe, vivos } from '../dados/vendas'
 import { dataBR, lerDecimal, mostrarDecimal, porcento, reais } from '../numeros'
 import { atrasado, custoAvulso, ETAPAS, exigencias, linkWhatsApp, nomeEtapa, pendencias, proximaEtapa, resumir, textoOrcamento, type Resumo } from '../pedidos'
 import { Anexos, Foto } from '../ui/anexos'
 import { LinhaConta } from '../ui/ficha'
 import { Campo, Janela, Selecao, Texto, Voltar } from '../ui/pecas'
+import { ProducaoDoPedido } from './Producao'
 
 export function usePedido(id: string) {
   const { banco } = useDados()
@@ -19,7 +20,7 @@ export function usePedido(id: string) {
     const pedido = await banco.pedidos.get(id)
     return {
       pedido, cliente: pedido?.cliente_id ? await banco.clientes.get(pedido.cliente_id) : undefined,
-      itens: await itensDe(banco, id), pagamentos: await pagamentosDe(banco, id),
+      itens: await itensDe(banco, id), pagamentos: await pagamentosDe(banco, id), feito: await feitoDe(banco, id),
       anexos: vivos(await banco.anexos.where('dono_id').equals(id).toArray()),
       clientes: vivos(await banco.clientes.toArray()), canais: vivos(await banco.canais.toArray()),
       negocio: await banco.configuracoes.get('padrao'),
@@ -33,12 +34,14 @@ export function PedidoAberto() {
   const ir = useNavigate()
   const d = usePedido(id)
   const [cancelar, setCancelar] = useState<string | null>(null)
+  const [guardar, setGuardar] = useState(false)
   const [erro, setErro] = useState('')
   const [copiado, setCopiado] = useState('')
   if (!d) return null
   const p = d.pedido
   if (!p || p.excluido_em) return <><Voltar para="/pedidos">Pedidos</Voltar><p>Este pedido não existe ou está na lixeira.</p></>
-  const r = resumir(p, d.itens, d.pagamentos)
+  const r = resumir(p, d.itens, d.pagamentos, d.feito)
+  const impressas = d.feito.producoes.filter(x => x.tipo === 'producao' && x.variacao_id).reduce((t, x) => t + x.quantidade, 0)
   const orcamento = p.etapa === 'orcamento', prox = proximaEtapa(p.etapa)
   const texto = textoOrcamento(p, d.itens, d.cliente, d.negocio?.negocio_nome)
   const ir_a = async (e: Etapa) => { if (e === 'cancelado') setCancelar(''); else setErro(await mudarEtapa(banco, id, e)) }
@@ -82,19 +85,21 @@ export function PedidoAberto() {
       </section>}
 
       <Checklist pedido={p} itens={d.itens} anexos={d.anexos} />
+      <ProducaoDoPedido pedido={p} itens={d.itens} />
       <Pagamentos pedido={p} pagamentos={d.pagamentos} r={r} />
       <Anexos key={`a${id}`} dono={id} titulo="Arquivos do pedido" comFoto={false} />
-      {(orcamento || p.etapa === 'cancelado') && (d.pagamentos.length ? <p className="suave">Tem pagamentos registrados, por isso não pode ir para a lixeira.</p>
+      {(orcamento || p.etapa === 'cancelado') && (d.pagamentos.length || d.feito.producoes.length || d.feito.prontos.length ? <p className="suave">Tem pagamentos ou impressões registradas, por isso não pode ir para a lixeira.</p>
         : <button className="texto perigo" onClick={async () => { await mandarParaLixeira(banco, 'pedidos', id); ir('/pedidos') }}>Mover para a lixeira</button>)}
 
       {cancelar !== null && <Janela titulo="Cancelar este pedido?" fechar={() => setCancelar(null)}><form onSubmit={async e => {
         e.preventDefault()
-        const m = await mudarEtapa(banco, id, 'cancelado', cancelar)
+        const m = await mudarEtapa(banco, id, 'cancelado', cancelar, guardar)
         setErro(m)
         if (!m) setCancelar(null)
       }}>
         <p>Ele deixa de contar no faturamento.{r.recebido > 0 && ` Você já recebeu ${reais(r.recebido)}; registre a devolução em Pagamentos, se houver.`}</p>
         <Campo rotulo="Motivo" required maxLength={300} valor={cancelar} mudar={setCancelar} />
+        {impressas > 0 && <label className="caixa"><input type="checkbox" checked={guardar} onChange={e => setGuardar(e.target.checked)} /> Guardar as {impressas} peças já impressas nos produtos prontos. Se não marcar, o custo delas vira prejuízo.</label>}
         <div className="linha-botoes"><button className="perigo">Cancelar pedido</button><button type="button" onClick={() => setCancelar(null)}>Voltar</button></div>
       </form></Janela>}
     </>
@@ -199,6 +204,8 @@ function Valores({ pedido: p, r, atualizar }: { pedido: Pedido; r: Resumo; atual
       <dl className="numeros">
         <div><dt>Total do cliente</dt><dd>{reais(r.total)}</dd></div>
         <div><dt>Lucro previsto</dt><dd className={r.lucro < 0 ? 'texto-erro' : ''}>{reais(r.lucro)}</dd></div>
+        {p.aceito_em && <div><dt>{p.etapa === 'cancelado' ? 'Resultado do cancelamento' : 'Lucro com o gasto real'}</dt><dd className={r.lucroReal < 0 ? 'texto-erro' : ''}>{reais(r.lucroReal)}</dd></div>}
+        {r.perdas > 0 && <div><dt>Perdas e reimpressões</dt><dd className="texto-erro">{reais(r.perdas)}</dd></div>}
         <div><dt>Margem</dt><dd>{r.margem == null ? 'Sem venda' : porcento(r.margem)}</dd></div>
         <div><dt>Sua mão de obra</dt><dd>{reais(r.trabalho)}</dd></div>
       </dl>
@@ -234,7 +241,7 @@ function Checklist({ pedido: p, itens, anexos }: { pedido: Pedido; itens: ItemPe
     if (f.size > 20 * 1024 * 1024) return setErro('O arquivo passa de 20 MB.')
     const caminho = crypto.randomUUID()
     try {
-      await banco.transaction('rw', banco.anexos, banco.arquivos, banco.pedidos, async () => {
+      await gravar(banco, async () => {
         await banco.arquivos.put({ caminho, blob: f, enviar: 1 })
         const id = await criar(banco, 'anexos', { dono_id: p.id, tipo: 'arquivo', nome: `Prévia - ${f.name}`.slice(0, 160), url: null, caminho, tamanho: f.size, apagado: false })
         // Prévia trocada: precisa de nova aprovação.

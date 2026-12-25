@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Catalogo } from '../calculo'
 import type { Banco } from './banco'
-import { criar } from './banco'
+import { criar, gravar } from './banco'
 import { useDados } from './contexto'
 import type { Produto, Variacao } from './tipos'
 
@@ -31,7 +31,7 @@ export const kitsQueUsam = (ids: string[], c: CatalogoCompleto) =>
   variacoesVivas(c).filter(v => !ids.includes(v.id) && v.componentes.some(k => ids.includes(k.variacao_id)))
 
 export async function duplicarProduto(banco: Banco, id: string) {
-  return banco.transaction('rw', banco.produtos, banco.variacoes, banco.anexos, async () => {
+  return gravar(banco, async () => {
     const p = await banco.produtos.get(id)
     if (!p) throw new Error('Produto não encontrado.')
     const novo = await criar(banco, 'produtos', { nome: `${p.nome.slice(0, 92)} (cópia)`, categoria: p.categoria, descricao: p.descricao, situacao: 'rascunho' })
