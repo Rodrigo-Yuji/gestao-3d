@@ -29,3 +29,17 @@ export const reais = (centavos: number) =>
 
 /** "2026-12" vira "dezembro de 2026". */
 export const nomeMes = (ym: string) => new Date(`${ym}-15T12:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+
+/**
+ * Campo de dinheiro: os números entram pelos centavos (1, 12, 123 viram 0,01, 0,12, 1,23).
+ * Apagar além do 0,00 deixa vazio, porque vazio e zero são respostas diferentes.
+ */
+export function digitarDinheiro(texto: string, antes: string): string {
+  // Um valor já salvo com mais casas (kWh a 0,9512) mantém as casas enquanto é editado.
+  const casas = Math.max(2, antes.split(',')[1]?.length ?? 0)
+  const digitos = texto.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+  if (!digitos) return ''
+  if (digitos.length > 9) return antes
+  if (digitos === '0' && texto.length < antes.length && !/[1-9]/.test(antes)) return ''
+  return mostrarDecimal(Number(digitos), casas, casas)
+}

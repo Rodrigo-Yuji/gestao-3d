@@ -6,7 +6,7 @@ import { sincronizar, TAMANHO_PAGINA, type LinhaRemota } from '../src/dados/sinc
 import { comprar } from '../src/dados/estoque'
 import { PLA } from './exemplos'
 import { Servidor } from './servidor'
-import { lerDecimal, mostrarDecimal } from '../src/numeros'
+import { digitarDinheiro, lerDecimal, mostrarDecimal } from '../src/numeros'
 
 let n = 0
 const novo = () => new Banco(`teste-${n++}`)
@@ -26,6 +26,24 @@ describe('números', () => {
   })
   it('o que mostra pode ser lido de volta', () => {
     for (const v of [0, 1, 110, 123456, 9512]) expect(lerDecimal(mostrarDecimal(v, 4), 4)).toBe(v)
+  })
+})
+
+describe('campo de dinheiro', () => {
+  const digitar = (teclas: string, inicio = '') => [...teclas].reduce((v, t) => digitarDinheiro(t === '<' ? v.slice(0, -1) : v + t, v), inicio)
+  it('entra pelos centavos, sem digitar vírgula', () => {
+    expect(['1', '12', '123', '123456', '5000'].map(t => digitar(t))).toEqual(['0,01', '0,12', '1,23', '1.234,56', '50,00'])
+    expect(digitar('49,90')).toBe('49,90')
+  })
+  it('apaga da direita para a esquerda, até ficar vazio', () => {
+    expect([digitar('123<'), digitar('1<'), digitar('1<<'), digitar('0'), digitar('0<')]).toEqual(['0,12', '0,00', '', '0,00', ''])
+  })
+  it('não passa do limite, e o valor sempre pode ser lido', () => {
+    expect(digitar('9999999999')).toBe('9.999.999,99')
+    expect(lerDecimal(digitar('123456'), 2)).toBe(123456)
+  })
+  it('kWh salvo com quatro casas não muda de tamanho ao editar', () => {
+    expect([digitar('<', '0,9512'), digitar('121'), digitar('<<<<<121', '0,9512')]).toEqual(['0,0951', '1,21', '1,21'])
   })
 })
 

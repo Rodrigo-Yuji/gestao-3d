@@ -156,7 +156,7 @@ function Itens({ pedido: p, itens }: { pedido: Pedido; itens: ItemPedido[] }) {
 function Condicoes({ pedido: p, clientes, cliente, canais, subtotal }: { pedido: Pedido; clientes: Cliente[]; cliente?: Cliente; canais: Canal[]; subtotal: number }) {
   const { banco } = useDados()
   const [t, setT] = useState({
-    cliente: p.cliente_id ?? '', canal: p.canal_id ?? '', desconto: p.desconto_bp != null ? `${mostrarDecimal(p.desconto_bp, 2, 0)}%` : p.desconto_centavos ? mostrarDecimal(p.desconto_centavos, 2) : '',
+    cliente: p.cliente_id ?? '', canal: p.canal_id ?? '', descontoEm: p.desconto_bp != null ? '%' : 'R$', desconto: p.desconto_bp != null ? mostrarDecimal(p.desconto_bp, 2, 0) : p.desconto_centavos ? mostrarDecimal(p.desconto_centavos, 2) : '',
     frete: p.frete_centavos ? mostrarDecimal(p.frete_centavos, 2) : '', custoFrete: p.frete_custo_centavos ? mostrarDecimal(p.frete_custo_centavos, 2) : '',
     validade: p.validade ?? '', prazo: p.prazo ?? '', observacoes: p.observacoes ?? '',
   })
@@ -165,8 +165,8 @@ function Condicoes({ pedido: p, clientes, cliente, canais, subtotal }: { pedido:
   const falha = (texto: string) => setAviso({ erro: true, texto })
   async function guardar(e: FormEvent) {
     e.preventDefault()
-    const pct = t.desconto.includes('%'), desconto = lerDecimal(t.desconto, 2), frete = lerDecimal(t.frete, 2), custoFrete = lerDecimal(t.custoFrete, 2)
-    if (desconto === undefined || (pct ? (desconto ?? 0) > 10_000 : (desconto ?? 0) > subtotal)) return falha('O desconto precisa ser como 5,00 ou 10%, sem passar do valor dos itens.')
+    const pct = t.descontoEm === '%', desconto = lerDecimal(t.desconto, 2), frete = lerDecimal(t.frete, 2), custoFrete = lerDecimal(t.custoFrete, 2)
+    if (desconto === undefined || (pct ? (desconto ?? 0) > 10_000 : (desconto ?? 0) > subtotal)) return falha(pct ? 'O desconto precisa ser um número até 100, como 10.' : 'O desconto não pode passar do valor dos itens.')
     if (frete === undefined || custoFrete === undefined) return falha('Digite o frete como 15,00.')
     const canal = canais.find(c => c.id === t.canal)
     await salvar(banco, 'pedidos', p.id, {
@@ -188,7 +188,8 @@ function Condicoes({ pedido: p, clientes, cliente, canais, subtotal }: { pedido:
         <Selecao rotulo="Canal de venda" vazio="Escolha" opcoes={opCanais} {...campo('canal')} />
         <Campo rotulo="Prazo de entrega" tipo="date" {...campo('prazo')} />
         <Campo rotulo="Validade do orçamento" tipo="date" {...campo('validade')} />
-        <Campo rotulo="Desconto" numerico placeholder="5,00 ou 10%" {...campo('desconto')} />
+        <Selecao rotulo="Desconto em" valor={t.descontoEm} mudar={v => { campo('descontoEm').mudar(v); campo('desconto').mudar('') }} opcoes={[['R$', 'Reais (R$)'], ['%', 'Porcentagem (%)']]} />
+        <Campo rotulo="Desconto" numerico {...(t.descontoEm === '%' ? { depois: '%', placeholder: '0' } : { antes: 'R$' })} {...campo('desconto')} />
         <Campo rotulo="Frete cobrado do cliente" antes="R$" numerico placeholder="0,00" {...campo('frete')} />
         <Campo rotulo="Frete que você paga" antes="R$" numerico placeholder="0,00" {...campo('custoFrete')} />
       </div>

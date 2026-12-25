@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ClipboardEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { digitarDinheiro, lerDecimal, mostrarDecimal } from '../numeros'
 
 export function Campo({ rotulo, valor, mudar, antes, depois, ajuda, erro, tipo = 'text', numerico, ...resto }: {
   rotulo: string; valor: string; mudar: (v: string) => void; antes?: string; depois?: string
@@ -7,14 +8,28 @@ export function Campo({ rotulo, valor, mudar, antes, depois, ajuda, erro, tipo =
   autoComplete?: string; required?: boolean; minLength?: number; maxLength?: number; placeholder?: string; list?: string
 }) {
   const id = useId()
+  const dinheiro = numerico && antes === 'R$'
+  const soDinheiro = dinheiro && {
+    // O cursor fica no fim, para os números sempre entrarem pelos centavos. Selecionar tudo continua funcionando.
+    onSelect: (e: SyntheticEvent<HTMLInputElement>) => {
+      const { selectionStart: i, selectionEnd: f, value } = e.currentTarget
+      if (i === f && f !== value.length) e.currentTarget.setSelectionRange(value.length, value.length)
+    },
+    // Valor colado já vem escrito: 50 é R$ 50,00, e não R$ 0,50.
+    onPaste: (e: ClipboardEvent<HTMLInputElement>) => {
+      e.preventDefault()
+      const v = lerDecimal(e.clipboardData.getData('text'), 2)
+      if (v != null) mudar(mostrarDecimal(v, 2))
+    },
+  }
   return (
     <div className="campo">
       <label htmlFor={id}>{rotulo}</label>
       <div className={`entrada${erro ? ' com-erro' : ''}`}>
         {antes && <span aria-hidden="true">{antes}</span>}
-        <input id={id} type={tipo} value={valor} onChange={e => mudar(e.target.value)}
-          inputMode={numerico ? 'decimal' : undefined} aria-invalid={!!erro}
-          aria-describedby={erro || ajuda ? `${id}-d` : undefined} {...resto} />
+        <input id={id} type={tipo} value={valor} onChange={e => mudar(dinheiro ? digitarDinheiro(e.target.value, valor) : e.target.value)}
+          inputMode={dinheiro ? 'numeric' : numerico ? 'decimal' : undefined} aria-invalid={!!erro}
+          aria-describedby={erro || ajuda ? `${id}-d` : undefined} {...(dinheiro ? { placeholder: '0,00' } : {})} {...soDinheiro} {...resto} />
         {depois && <span aria-hidden="true">{depois}</span>}
       </div>
       {(erro || ajuda) && <small id={`${id}-d`} className={erro ? 'erro' : ''}>{erro || ajuda}</small>}
