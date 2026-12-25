@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 export function Campo({ rotulo, valor, mudar, antes, depois, ajuda, erro, tipo = 'text', numerico, ...resto }: {
   rotulo: string; valor: string; mudar: (v: string) => void; antes?: string; depois?: string
   ajuda?: string; erro?: string; tipo?: string; numerico?: boolean
-  autoComplete?: string; required?: boolean; minLength?: number; maxLength?: number; placeholder?: string
+  autoComplete?: string; required?: boolean; minLength?: number; maxLength?: number; placeholder?: string; list?: string
 }) {
   const id = useId()
   return (
@@ -18,6 +18,17 @@ export function Campo({ rotulo, valor, mudar, antes, depois, ajuda, erro, tipo =
         {depois && <span aria-hidden="true">{depois}</span>}
       </div>
       {(erro || ajuda) && <small id={`${id}-d`} className={erro ? 'erro' : ''}>{erro || ajuda}</small>}
+    </div>
+  )
+}
+
+export function Texto({ rotulo, valor, mudar, max, linhas = 3, ajuda }: { rotulo: string; valor: string; mudar: (v: string) => void; max: number; linhas?: number; ajuda?: string }) {
+  const id = useId()
+  return (
+    <div className="campo">
+      <label htmlFor={id}>{rotulo}</label>
+      <textarea id={id} className="entrada" rows={linhas} maxLength={max} value={valor} onChange={e => mudar(e.target.value)} />
+      {ajuda && <small>{ajuda}</small>}
     </div>
   )
 }
@@ -70,6 +81,8 @@ export function Janela({ titulo, fechar, children }: { titulo: string; fechar: (
 }
 
 const DESENHOS = {
+  pedidos: 'M6 4h12v17H6zM9 2.5h6v3H9zM9 10h6M9 13.5h6M9 17h4',
+  clientes: 'M9 5a3.5 3.5 0 100 7 3.5 3.5 0 000-7M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5M16 5.5a3 3 0 010 6M18 15c2 .7 3.5 2.4 3.5 5',
   inicio: 'M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6',
   custos: 'M5 3h14v18H5zM8 7h8M8 12h2M14 12h2M8 16h2M14 16h2',
   canais: 'M4 9h16l-1.5-5h-13zM5 9v11h14V9M9 20v-6h6v6',

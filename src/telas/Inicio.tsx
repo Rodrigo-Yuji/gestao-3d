@@ -7,7 +7,10 @@ import { criarBackup, restaurarBackup } from '../dados/backup'
 import { useDados } from '../dados/contexto'
 import { TABELAS } from '../dados/tipos'
 import { estoqueBaixo, nomeMaterial, somarSaldos } from '../dados/estoque'
-import { quantia } from '../numeros'
+import { ListaPedidos, useVendas } from './Pedidos'
+import { atrasado, emAberto } from '../pedidos'
+import { hoje } from '../dados/estoque'
+import { quantia, reais } from '../numeros'
 
 export function Inicio() {
   const { banco, usuario } = useDados()
@@ -18,7 +21,11 @@ export function Inicio() {
     config: await banco.configuracoes.get('padrao'),
     canais: (await banco.canais.toArray()).filter(c => !c.excluido_em && c.ativo),
   }), [banco])
-  if (!dados) return null
+  const vendas = useVendas()
+  if (!dados || !vendas) return null
+  const andamento = vendas.filter(v => emAberto(v.pedido) && v.pedido.etapa !== 'orcamento')
+  const aReceber = vendas.reduce((t, v) => t + v.resumo.aReceber, 0)
+  const atrasados = andamento.filter(v => atrasado(v.pedido, hoje())).length
   const c = dados.config
   const custos = [c?.kwh_centesimos_centavo, c?.consumo_watts, c?.desgaste_hora_centavos, c?.hora_trabalho_centavos, c?.falhas_bp, c?.imposto_bp, c?.margem_bp]
   const faltam = custos.filter(v => v == null).length
@@ -36,6 +43,16 @@ export function Inicio() {
     <>
       <h1>Início</h1>
       <TrazerLocal banco={banco} usuario={usuario} />
+      {(andamento.length > 0 || aReceber > 0) && <section className="cartao">
+        <h2>Pedidos</h2>
+        <dl className="numeros">
+          <div><dt>Em andamento</dt><dd>{andamento.length}</dd></div>
+          <div><dt>Atrasados</dt><dd className={atrasados ? 'texto-erro' : ''}>{atrasados}</dd></div>
+          <div><dt>A receber</dt><dd>{reais(aReceber)}</dd></div>
+        </dl>
+        <ListaPedidos vendas={andamento.slice(0, 5)} />
+        <Link to="/pedidos">Ver todos os pedidos</Link>
+      </section>}
       {baixos.length > 0 && <section className="cartao">
         <h2>Estoque baixo</h2>
         <ul className="lista">{baixos.map(m => (

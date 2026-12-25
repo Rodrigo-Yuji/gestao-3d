@@ -22,5 +22,7 @@ export const duracao = (min: number) => {
   return [h && `${h} h`, (m || !h) && `${m} min`].filter(Boolean).join(' ')
 }
 
+export const dataBR = (iso: string) => iso.split('-').reverse().join('/')
+
 export const reais = (centavos: number) =>
   ((Math.round(centavos) || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })

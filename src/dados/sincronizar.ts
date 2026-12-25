@@ -11,6 +11,7 @@ export interface Remoto {
   /** Devolve só as linhas aceitas; as recusadas por serem antigas não voltam. */
   enviar(tabela: NomeTabela, linhas: Record<string, unknown>[]): Promise<LinhaRemota[]>
   enviarArquivo(caminho: string, conteudo: Blob): Promise<void>
+  apagarArquivo(caminho: string): Promise<void>
 }
 
 export const TAMANHO_PAGINA = 500
@@ -81,6 +82,12 @@ export async function sincronizar(banco: Banco, remoto: Remoto) {
   const pendentes = await banco.transaction('r', TABELAS.map(n => banco.tabela(n)), () =>
     Promise.all(TABELAS.map(n => banco.tabela(n).where('pendente').equals(1).toArray())))
   for (const [i, nome] of TABELAS.entries()) await mandar(banco, remoto, nome, pendentes[i])
+  // Conteúdo apagado por LGPD some também dos outros aparelhos, antes de qualquer envio.
+  await banco.arquivos.bulkDelete((await banco.anexos.toArray()).flatMap(a => (a.apagado && a.caminho ? [a.caminho] : [])))
+  for (const { caminho } of await banco.apagar.toArray()) {
+    await remoto.apagarArquivo(caminho)
+    await banco.apagar.delete(caminho)
+  }
   for (const { caminho, blob } of await banco.arquivos.where('enviar').equals(1).toArray()) {
     await remoto.enviarArquivo(caminho, blob)
     await banco.arquivos.update(caminho, { enviar: 0 })

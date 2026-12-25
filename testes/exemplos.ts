@@ -9,5 +9,5 @@ export const CAIXA: DadosDe<'materiais'> = {
   preco_centavos: 5000, embalagem_mil: 25_000, minimo_mil: null, ativo: true,
 }
 export const CONFIG: DadosDe<'configuracoes'> = {
-  kwh_centesimos_centavo: 10000, consumo_watts: 100, desgaste_hora_centavos: 50, hora_trabalho_centavos: 3000, falhas_bp: 1000, imposto_bp: 500, margem_bp: 3000,
+  kwh_centesimos_centavo: 10000, consumo_watts: 100, desgaste_hora_centavos: 50, hora_trabalho_centavos: 3000, falhas_bp: 1000, imposto_bp: 500, margem_bp: 3000, negocio_nome: null, negocio_contato: null,
 }

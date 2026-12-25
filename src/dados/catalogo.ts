@@ -47,7 +47,7 @@ export async function duplicarProduto(banco: Banco, id: string) {
       if (v.componentes.some(c => ids.has(c.variacao_id)))
         await banco.variacoes.update(ids.get(v.id)!, { componentes: v.componentes.map(c => ({ ...c, variacao_id: ids.get(c.variacao_id) ?? c.variacao_id })) })
     for (const a of await banco.anexos.where('dono_id').equals(id).toArray())
-      if (!a.excluido_em) await criar(banco, 'anexos', { dono_id: novo, tipo: a.tipo, nome: a.nome, url: a.url, caminho: a.caminho, tamanho: a.tamanho })
+      if (!a.excluido_em) await criar(banco, 'anexos', { dono_id: novo, tipo: a.tipo, nome: a.nome, url: a.url, caminho: a.caminho, tamanho: a.tamanho, apagado: false })
     return novo
   })
 }

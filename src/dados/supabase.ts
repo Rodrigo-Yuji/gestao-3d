@@ -47,5 +47,9 @@ export function criarRemoto(cliente: SupabaseClient, usuario: string): Remoto {
       const { error } = await cliente.storage.from('anexos').upload(`${usuario}/${caminho}`, conteudo, { upsert: true, contentType: conteudo.type || 'application/octet-stream' })
       if (error) throw new Error(`Arquivo não enviado: ${error.message}`)
     },
+    async apagarArquivo(caminho) {
+      const { error } = await cliente.storage.from('anexos').remove([`${usuario}/${caminho}`])
+      if (error) throw new Error(`Arquivo não apagado: ${error.message}`)
+    },
   }
 }

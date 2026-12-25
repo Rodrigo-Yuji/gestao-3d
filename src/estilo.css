@@ -36,7 +36,7 @@ button:disabled { opacity: .55; cursor: default; }
 button.principal { background: var(--marca); border-color: var(--marca); color: var(--sobre-marca); }
 button.texto { border-color: transparent; background: none; color: var(--marca); padding-inline: .5rem; }
 button.perigo { color: var(--erro); }
-.linha-botoes { display: flex; flex-wrap: wrap; gap: .75rem; }
+.linha-botoes { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 
 .estrutura { min-height: 100dvh; display: grid; grid-template: "topo topo" auto "nav conteudo" 1fr / 220px 1fr; }
 .topo { grid-area: topo; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .6rem 1.25rem; padding-top: calc(.6rem + env(safe-area-inset-top)); background: var(--cartao); border-bottom: 1px solid var(--linha); }
@@ -146,3 +146,28 @@ td.aviso-tabela { text-align: left; white-space: normal; color: var(--suave); }
   .linha-ficha > :first-child { grid-column: 1 / -1; }
   .linha-ficha > button { justify-self: start; margin-bottom: .75rem; }
 }
+
+/* Etapa 3 */
+.titulo .linha-botoes { margin: 0; }
+.lista-cartao { padding-block: .25rem; }
+.lista-cartao .lista { margin: 0; }
+.quadro { display: grid; grid-auto-flow: column; grid-auto-columns: 260px; gap: 1rem; overflow-x: auto; padding-bottom: 1rem; }
+.coluna h2 { font-size: 1.05rem; }
+.coluna .cartao { padding: .9rem; margin-bottom: .75rem; display: grid; gap: .4rem; justify-items: start; overflow-wrap: anywhere; }
+.coluna button { width: 100%; }
+.previa-texto { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 1rem; padding: .9rem; border-radius: 8px; background: var(--fundo); }
+summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--marca); font-weight: 600; }
+.folha th:first-child { white-space: normal; }
+.folha .titulo { align-items: flex-start; }
+@media (max-width: 760px) {
+  .linha-pedido { flex-wrap: wrap; }
+  .linha-pedido .cresce { flex-basis: 100%; }
+}
+@media print {
+  :root, :root[data-tema='escuro'], :root:not([data-tema='claro']) { --fundo: #fff; --cartao: #fff; --texto: #000; --suave: #444; --linha: #bbb; font-size: 11pt; }
+  .topo, nav, .atualizar, .nao-imprimir { display: none !important; }
+  .estrutura { display: block; }
+  .conteudo { max-width: none; padding: 0; }
+  .folha { border: 0; padding: 0; }
+}
+@media (max-width: 760px) { .folha table { font-size: .9rem; } .folha th, .folha td { padding-inline: .3rem; } .folha th:first-child { padding-left: 0; } }

@@ -1,19 +1,22 @@
 import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
-import { restaurarDaLixeira, type Banco } from '../dados/banco'
+import { restaurarDaLixeira, salvar, type Banco } from '../dados/banco'
 import { nomeMaterial } from '../dados/estoque'
 import type { NomeTabela } from '../dados/tipos'
 import { criarBackup, lerBackup, restaurarBackup, type Backup } from '../dados/backup'
 import { useDados } from '../dados/contexto'
+import type { Configuracoes } from '../dados/tipos'
+import { reais } from '../numeros'
 import { useInstalar } from '../ui/instalar'
-import { Janela, Segmentos } from '../ui/pecas'
+import { Campo, Janela, Segmentos } from '../ui/pecas'
 import { aplicarTema, temaAtual, type Tema } from '../ui/tema'
 
 const TEMAS: [Tema, string][] = [['sistema', 'Automático'], ['claro', 'Claro'], ['escuro', 'Escuro']]
 
 async function lerLixeira(banco: Banco) {
-  const [canais, materiais, movimentos, produtos, variacoes, anexos] = await Promise.all([
+  const [clientes, pedidos, itensPedido, pagamentos, canais, materiais, movimentos, produtos, variacoes, anexos] = await Promise.all([
+    banco.clientes.toArray(), banco.pedidos.toArray(), banco.itens_pedido.toArray(), banco.pagamentos.toArray(),
     banco.canais.toArray(), banco.materiais.toArray(), banco.movimentos.toArray(), banco.produtos.toArray(), banco.variacoes.toArray(), banco.anexos.toArray()])
   const material = new Map(materiais.map(m => [m.id, nomeMaterial(m)]))
   const produto = new Map(produtos.map(p => [p.id, p.nome]))
@@ -21,13 +24,40 @@ async function lerLixeira(banco: Banco) {
   const juntar = <T extends { id: string; excluido_em: number | null }>(tabela: NomeTabela, tipo: string, linhas: T[], nome: (l: T) => string) => {
     for (const l of linhas) if (l.excluido_em) itens.push({ tabela, id: l.id, tipo, nome: nome(l), quando: l.excluido_em })
   }
+  const numero = new Map(pedidos.map(p => [p.id, `Pedido ${p.numero}`]))
+  juntar('clientes', 'Cliente', clientes.filter(c => !c.anonimizado), c => c.nome)
+  juntar('pedidos', 'Pedido', pedidos, p => `Pedido ${p.numero}`)
+  juntar('itens_pedido', 'Item de pedido', itensPedido, i => `${numero.get(i.pedido_id)}: ${i.descricao}`)
+  juntar('pagamentos', 'Pagamento', pagamentos, p => `${numero.get(p.pedido_id)}: ${reais(p.valor_centavos)}`)
   juntar('canais', 'Canal', canais, c => c.nome)
   juntar('materiais', 'Material', materiais, nomeMaterial)
   juntar('movimentos', 'Movimento de estoque', movimentos, m => material.get(m.material_id) ?? 'Material')
   juntar('produtos', 'Produto', produtos, p => p.nome)
   juntar('variacoes', 'Variação', variacoes, v => `${produto.get(v.produto_id) ?? 'Produto'} (${v.nome})`)
-  juntar('anexos', 'Anexo', anexos, a => a.nome)
+  juntar('anexos', 'Anexo', anexos.filter(a => !a.apagado), a => a.nome)
   return itens.sort((a, b) => b.quando - a.quando)
+}
+
+function Negocio({ config }: { config?: Configuracoes }) {
+  const { banco } = useDados()
+  const [nome, setNome] = useState(config?.negocio_nome ?? '')
+  const [contato, setContato] = useState(config?.negocio_contato ?? '')
+  const [aviso, setAviso] = useState('')
+  return (
+    <form className="cartao" onSubmit={async e => {
+      e.preventDefault()
+      await salvar(banco, 'configuracoes', 'padrao', { negocio_nome: nome.trim() || null, negocio_contato: contato.trim() || null })
+      setAviso('Dados salvos.')
+    }}>
+      <h2>Seu negócio</h2>
+      <p className="suave">Aparece no topo dos orçamentos.</p>
+      <div className="grade">
+        <Campo rotulo="Nome" maxLength={80} valor={nome} mudar={v => { setNome(v); setAviso('') }} />
+        <Campo rotulo="Contato" maxLength={200} valor={contato} mudar={v => { setContato(v); setAviso('') }} placeholder="WhatsApp, Instagram ou e-mail" />
+      </div>
+      <div className="barra-salvar"><button>Salvar</button><span role="status">{aviso}</span></div>
+    </form>
+  )
 }
 
 export function Mais() {
@@ -38,6 +68,7 @@ export function Mais() {
   const [saindo, setSaindo] = useState(false)
   const arquivo = useRef<HTMLInputElement>(null)
   const instalar = useInstalar()
+  const config = useLiveQuery(async () => ({ atual: await banco.configuracoes.get('padrao') }), [banco])
   const lixo = useLiveQuery(() => lerLixeira(banco), [banco]) ?? []
 
   async function baixar() {
@@ -63,9 +94,12 @@ export function Mais() {
     <>
       <h1>Mais</h1>
       <ul className="lista cartao so-celular">
+        <li><Link to="/clientes"><strong className="cresce">Clientes</strong><span aria-hidden="true">›</span></Link></li>
+        <li><Link to="/estoque"><strong className="cresce">Estoque</strong><span aria-hidden="true">›</span></Link></li>
         <li><Link to="/custos"><strong className="cresce">Custos</strong><span aria-hidden="true">›</span></Link></li>
         <li><Link to="/canais"><strong className="cresce">Canais de venda</strong><span aria-hidden="true">›</span></Link></li>
       </ul>
+      {config && <Negocio config={config.atual} />}
       <section className="cartao">
         <h2>Aparência</h2>
         <Segmentos rotulo="Tema" valor={tema} mudar={t => { aplicarTema(t); setTema(t) }} opcoes={TEMAS} />

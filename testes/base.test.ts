@@ -2,44 +2,15 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { Banco, contarPendentes, criar, mandarParaLixeira, restaurarDaLixeira, salvar } from '../src/dados/banco'
 import { criarBackup, lerBackup, restaurarBackup } from '../src/dados/backup'
-import { sincronizar, TAMANHO_PAGINA, type LinhaRemota, type Remoto } from '../src/dados/sincronizar'
+import { sincronizar, TAMANHO_PAGINA, type LinhaRemota } from '../src/dados/sincronizar'
 import { comprar } from '../src/dados/estoque'
 import { PLA } from './exemplos'
+import { Servidor } from './servidor'
 import { lerDecimal, mostrarDecimal } from '../src/numeros'
 
 let n = 0
 const novo = () => new Banco(`teste-${n++}`)
 const canal = (nome: string) => ({ nome, taxa_bp: null, taxa_fixa_centavos: null, taxa_fixa_por_unidade: false, ativo: true })
-
-/** Servidor em memória com as mesmas regras do SQL. */
-class Servidor implements Remoto {
-  dados = new Map<string, LinhaRemota>()
-  relogio = Date.now()
-  aoEnviar?: () => Promise<void>
-  ordem: string[] = []
-  arquivos = new Map<string, Blob>()
-  async enviarArquivo(caminho: string, b: Blob) { this.arquivos.set(caminho, b) }
-  lista = (t: string) => [...this.dados].filter(([k]) => k.startsWith(t + ':')).map(([, l]) => l)
-  async baixar(t: string, desde: string | null, depois: LinhaRemota | null) {
-    const chave = (l: LinhaRemota) => l.sincronizado_em + l.id
-    return this.lista(t).sort((a, b) => (chave(a) < chave(b) ? -1 : 1))
-      .filter(l => (depois ? chave(l) > chave(depois) : !desde || l.sincronizado_em >= desde)).slice(0, TAMANHO_PAGINA)
-  }
-  async buscar(t: string, ids: string[]) { return this.lista(t).filter(l => ids.includes(l.id)) }
-  async enviar(t: string, linhas: Record<string, unknown>[]) {
-    const aceitas: LinhaRemota[] = []
-    if (linhas.length) this.ordem.push(t)
-    for (const l of linhas as unknown as LinhaRemota[]) {
-      const k = `${t}:${l.id}`, velha = this.dados.get(k)
-      if (velha && l.alterado_em < velha.alterado_em) continue
-      const nova = { ...l, sincronizado_em: new Date(this.relogio++).toISOString() }
-      this.dados.set(k, nova)
-      aceitas.push(nova)
-    }
-    await this.aoEnviar?.()
-    return aceitas
-  }
-}
 
 describe('números', () => {
   it('lê o formato brasileiro sem erro de arredondamento', () => {

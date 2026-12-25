@@ -21,3 +21,6 @@ Os arquivos em `supabase/` são executados em ordem no SQL Editor. Endereço e c
 - O saldo do estoque é a soma dos movimentos. O custo do material segue o preço da última compra.
 - As fórmulas ficam em `src/calculo.ts`, com exemplos conferidos à mão em `testes/calculo.test.ts`.
 - Fotos e arquivos ficam no Storage, em uma pasta privada por usuário, com cópia no aparelho.
+- Pedidos guardam uma cópia do custo, das taxas e do imposto do dia. As contas e regras ficam em `src/pedidos.ts`; as gravações, em `src/dados/vendas.ts`.
+- A venda conta quando o orçamento é aceito (`aceito_em`). Taxa e imposto incidem sobre os produtos com desconto, sem o frete.
+- Apagar dados pessoais de um cliente limpa os registros e remove os arquivos do Storage; os valores dos pedidos ficam.

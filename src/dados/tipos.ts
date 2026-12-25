@@ -14,6 +14,8 @@ export interface Configuracoes extends Linha {
   falhas_bp: number | null
   imposto_bp: number | null
   margem_bp: number | null
+  negocio_nome: string | null
+  negocio_contato: string | null
 }
 
 export interface Canal extends Linha {
@@ -72,6 +74,81 @@ export interface Anexo extends Linha {
   url: string | null
   caminho: string | null
   tamanho: number | null
+  apagado: boolean
+}
+
+export interface Cliente extends Linha {
+  nome: string
+  contato: string | null
+  whatsapp: string | null
+  instagram: string | null
+  email: string | null
+  documento: string | null
+  endereco: string | null
+  observacoes: string | null
+  /** Dados pessoais apagados a pedido (LGPD). */
+  anonimizado: boolean
+}
+
+export type Etapa = 'orcamento' | 'dados' | 'aprovacao' | 'fila' | 'imprimindo' | 'acabamento' | 'pronto' | 'entregue' | 'cancelado'
+export interface Pedido extends Linha {
+  numero: number
+  cliente_id: string | null
+  etapa: Etapa
+  /** Cópia do canal e do imposto no dia. */
+  canal_id: string | null
+  canal_nome: string | null
+  taxa_bp: number | null
+  taxa_fixa_centavos: number | null
+  taxa_fixa_por_unidade: boolean
+  imposto_bp: number | null
+  desconto_centavos: number
+  /** Se preenchido, vale no lugar de desconto_centavos. */
+  desconto_bp: number | null
+  frete_centavos: number
+  frete_custo_centavos: number
+  data: string
+  validade: string | null
+  prazo: string | null
+  aceito_em: string | null
+  entregue_em: string | null
+  observacoes: string | null
+  motivo_cancelamento: string | null
+  qr_lido: boolean
+  recebedor_conferido: boolean
+  previa_aprovada_em: string | null
+  previa_anexo_id: string | null
+}
+
+/** Cópia do custo de uma unidade no dia. Sufixo _mc = milésimos de centavo. */
+export interface CustoCopiado {
+  filamento_mc: number; energia_mc: number; desgaste_mc: number; falhas_mc: number; trabalho_mc: number; insumo_mc: number
+  impressao_min: number; trabalho_min: number
+  materiais: { material_id: string; quantidade_mil: number }[]
+  faltando: string[]
+}
+export type TipoChave = 'cpf' | 'cnpj' | 'celular' | 'email' | 'aleatoria'
+export interface Personalizacao {
+  cor_placa: string; cor_relevo: string; cor_suporte: string; nome: string
+  tipo_chave: TipoChave | ''; chave_pix: string; copia_cola: string; instagram: string; observacao: string
+}
+export interface ItemPedido extends Linha {
+  pedido_id: string
+  variacao_id: string | null
+  descricao: string
+  quantidade: number
+  preco_centavos: number
+  custo: CustoCopiado
+  personalizacao: Personalizacao | null
+}
+
+export interface Pagamento extends Linha {
+  pedido_id: string
+  tipo: 'recebido' | 'devolvido'
+  valor_centavos: number
+  forma: 'pix' | 'dinheiro' | 'cartao' | 'plataforma' | 'outro'
+  data: string
+  observacao: string | null
 }
 
 export interface Tabelas {
@@ -81,6 +158,10 @@ export interface Tabelas {
   movimentos: Movimento
   produtos: Produto
   variacoes: Variacao
+  clientes: Cliente
+  pedidos: Pedido
+  itens_pedido: ItemPedido
+  pagamentos: Pagamento
   anexos: Anexo
 }
 export type NomeTabela = keyof Tabelas
@@ -96,6 +177,11 @@ const umDe = (...op: string[]): Regra => v => op.includes(v as string)
 const logico: Regra = v => typeof v === 'boolean'
 const lista = (campos: Record<string, Regra>): Regra => v =>
   Array.isArray(v) && v.every(i => i && typeof i === 'object' && Object.entries(campos).every(([c, r]) => r(i[c])))
+const objeto = (campos: Record<string, Regra>): Regra => v =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(campos).every(([c, r]) => r((v as Record<string, unknown>)[c]))
+const data: Regra = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)
+const cadeia = (max: number): Regra => v => typeof v === 'string' && v.length <= max
+const mc = numero(0, Number.MAX_SAFE_INTEGER)
 export const urlSegura: Regra = v => typeof v === 'string' && v.length <= 2000 && /^https?:\/\//i.test(v) && URL.canParse(v)
 
 /**
@@ -106,6 +192,7 @@ export const COLUNAS: Record<NomeTabela, Record<string, Regra>> = {
   configuracoes: {
     kwh_centesimos_centavo: inteiro(), consumo_watts: inteiro(), desgaste_hora_centavos: inteiro(),
     hora_trabalho_centavos: inteiro(), falhas_bp: inteiro(10000), imposto_bp: inteiro(9999), margem_bp: inteiro(9999),
+    negocio_nome: textoLivre(80), negocio_contato: textoLivre(200),
   },
   canais: { nome: texto(60), taxa_bp: inteiro(9999), taxa_fixa_centavos: inteiro(), taxa_fixa_por_unidade: logico, ativo: logico },
   materiais: {
@@ -114,7 +201,7 @@ export const COLUNAS: Record<NomeTabela, Record<string, Regra>> = {
   },
   movimentos: {
     material_id: texto(64), tipo: umDe('inicial', 'compra', 'uso', 'perda', 'ajuste'), quantidade_mil: numero(-MAX),
-    valor_centavos: inteiro(), motivo: textoLivre(200), data: v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v),
+    valor_centavos: inteiro(), motivo: textoLivre(200), data,
   },
   produtos: { nome: texto(100), categoria: textoLivre(60), descricao: textoLivre(2000), situacao: umDe('rascunho', 'ativo', 'inativo') },
   variacoes: {
@@ -123,12 +210,44 @@ export const COLUNAS: Record<NomeTabela, Record<string, Regra>> = {
     componentes: lista({ variacao_id: texto(64), quantidade: numero(1) }),
     preco_centavos: inteiro(), ativa: logico,
   },
+  clientes: {
+    nome: texto(100), contato: textoLivre(100), whatsapp: textoLivre(30), instagram: textoLivre(60), email: textoLivre(120),
+    documento: textoLivre(20), endereco: textoLivre(400), observacoes: textoLivre(2000), anonimizado: logico,
+  },
+  pedidos: {
+    numero: numero(1), cliente_id: textoLivre(64),
+    etapa: umDe('orcamento', 'dados', 'aprovacao', 'fila', 'imprimindo', 'acabamento', 'pronto', 'entregue', 'cancelado'),
+    canal_id: textoLivre(64), canal_nome: textoLivre(60), taxa_bp: inteiro(9999), taxa_fixa_centavos: inteiro(), taxa_fixa_por_unidade: logico,
+    imposto_bp: inteiro(9999), desconto_centavos: numero(), desconto_bp: inteiro(10000), frete_centavos: numero(), frete_custo_centavos: numero(),
+    data, validade: vazioOu(data), prazo: vazioOu(data), aceito_em: vazioOu(data), entregue_em: vazioOu(data),
+    observacoes: textoLivre(2000), motivo_cancelamento: textoLivre(300),
+    qr_lido: logico, recebedor_conferido: logico, previa_aprovada_em: vazioOu(data), previa_anexo_id: textoLivre(64),
+  },
+  itens_pedido: {
+    pedido_id: texto(64), variacao_id: textoLivre(64), descricao: texto(200), quantidade: numero(1, 100_000), preco_centavos: numero(),
+    custo: objeto({
+      filamento_mc: mc, energia_mc: mc, desgaste_mc: mc, falhas_mc: mc, trabalho_mc: mc, insumo_mc: mc, impressao_min: numero(), trabalho_min: numero(),
+      materiais: lista({ material_id: texto(64), quantidade_mil: numero() }), faltando: v => Array.isArray(v) && v.every(cadeia(300)),
+    }),
+    personalizacao: vazioOu(objeto({
+      cor_placa: cadeia(40), cor_relevo: cadeia(40), cor_suporte: cadeia(40), nome: cadeia(100), tipo_chave: umDe('', 'cpf', 'cnpj', 'celular', 'email', 'aleatoria'),
+      chave_pix: cadeia(120), copia_cola: cadeia(1000), instagram: cadeia(60), observacao: cadeia(1000),
+    })),
+  },
+  pagamentos: {
+    pedido_id: texto(64), tipo: umDe('recebido', 'devolvido'), valor_centavos: numero(1),
+    forma: umDe('pix', 'dinheiro', 'cartao', 'plataforma', 'outro'), data, observacao: textoLivre(200),
+  },
   anexos: {
     dono_id: texto(64), tipo: umDe('foto', 'arquivo', 'link'), nome: texto(160), url: vazioOu(urlSegura),
-    caminho: textoLivre(64), tamanho: inteiro(),
+    caminho: textoLivre(64), tamanho: inteiro(), apagado: logico,
   },
 }
 export const TABELAS = Object.keys(COLUNAS) as NomeTabela[]
 
 /** Valor de colunas que não existiam em versões anteriores do app. */
-export const PADROES: Partial<Record<NomeTabela, Record<string, unknown>>> = { canais: { taxa_fixa_por_unidade: false } }
+export const PADROES: Partial<Record<NomeTabela, Record<string, unknown>>> = {
+  configuracoes: Object.fromEntries(Object.keys(COLUNAS.configuracoes).map(c => [c, null])),
+  canais: { taxa_fixa_por_unidade: false },
+  anexos: { apagado: false },
+}

@@ -6,11 +6,16 @@ import { ContextoDados, useSincronia, type Sincronia } from './dados/contexto'
 import { supabase } from './dados/supabase'
 import { Calculadora } from './telas/Calculadora'
 import { Canais } from './telas/Canais'
+import { ClienteAberto, Clientes } from './telas/Clientes'
 import { Custos } from './telas/Custos'
 import { Entrar } from './telas/Entrar'
 import { Estoque, MaterialAberto } from './telas/Estoque'
 import { Inicio } from './telas/Inicio'
 import { Mais } from './telas/Mais'
+import { ItemAberto } from './telas/Item'
+import { PedidoAberto } from './telas/Pedido'
+import { Orcamento } from './telas/Orcamento'
+import { Pedidos } from './telas/Pedidos'
 import { ProdutoAberto, Produtos, VariacaoAberta } from './telas/Produtos'
 import { Icone, type NomeIcone } from './ui/pecas'
 
@@ -57,9 +62,9 @@ export function App() {
 
 const Carregando = ({ texto }: { texto: string }) => <main className="carregando" role="status">{texto}</main>
 
-// No celular, Custos e Canais ficam dentro de Mais.
+// No celular, os itens marcados ficam dentro de Mais.
 const MENU: [string, NomeIcone, string, string?][] = [
-  ['/', 'inicio', 'Início'], ['/calculadora', 'calculadora', 'Calcular'], ['/produtos', 'produtos', 'Produtos'], ['/estoque', 'estoque', 'Estoque'],
+  ['/', 'inicio', 'Início'], ['/pedidos', 'pedidos', 'Pedidos'], ['/clientes', 'clientes', 'Clientes', 'so-computador'], ['/calculadora', 'calculadora', 'Calcular'], ['/produtos', 'produtos', 'Produtos'], ['/estoque', 'estoque', 'Estoque', 'so-computador'],
   ['/custos', 'custos', 'Custos', 'so-computador'], ['/canais', 'canais', 'Canais', 'so-computador'], ['/mais', 'mais', 'Mais'],
 ]
 
@@ -106,6 +111,12 @@ function Aberto({ usuario, esquecer }: { usuario: Usuario | null; esquecer: () =
           <main className="conteudo">
             <Routes>
               <Route path="/" element={<Inicio />} />
+              <Route path="/pedidos" element={<Pedidos />} />
+              <Route path="/pedidos/:id" element={<PedidoAberto />} />
+              <Route path="/pedidos/:id/orcamento" element={<Orcamento />} />
+              <Route path="/itens/:id" element={<ItemAberto />} />
+              <Route path="/clientes" element={<Clientes />} />
+              <Route path="/clientes/:id" element={<ClienteAberto />} />
               <Route path="/calculadora" element={<Calculadora />} />
               <Route path="/produtos" element={<Produtos />} />
               <Route path="/produtos/:id" element={<ProdutoAberto />} />

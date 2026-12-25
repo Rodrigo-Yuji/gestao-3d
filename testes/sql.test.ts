@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from 'vitest'
 
 const ANA = '00000000-0000-0000-0000-00000000000a'
 const BIA = '00000000-0000-0000-0000-00000000000b'
-const sql = ['001_base', '002_estoque_produtos'].map(f => readFileSync(`supabase/${f}.sql`, 'utf8')).join('\n')
+const sql = ['001_base', '002_estoque_produtos', '003_vendas'].map(f => readFileSync(`supabase/${f}.sql`, 'utf8')).join('\n')
 let db: PGlite
 
 async function como<T>(papel: 'authenticated' | 'anon', uid: string, comando: string) {
@@ -66,7 +66,7 @@ it('toda tabela tem RLS ligada e fechada para quem não entrou', async () => {
   const { rows } = await db.query<{ relname: string; relrowsecurity: boolean; anon: boolean; apagar: boolean }>(`
     select relname, relrowsecurity, has_table_privilege('anon', oid, 'select') anon, has_table_privilege('authenticated', oid, 'delete') apagar
     from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`)
-  expect(rows.length).toBe(7)
+  expect(rows.length).toBe(11)
   for (const r of rows) expect(r).toMatchObject({ relrowsecurity: true, anon: false, apagar: false })
 })
 
@@ -85,4 +85,25 @@ it('anexo só aceita link http, e arquivo só na pasta do dono', async () => {
   await expect(como('authenticated', BIA, `insert into storage.objects values ('anexos', '${ANA}/outra')`)).rejects.toThrow(/row-level security/)
   expect(await como('authenticated', BIA, 'select * from storage.objects')).toEqual([])
   expect(await como('anon', '', 'select * from storage.objects')).toEqual([])
+})
+
+it('pedido, item e pagamento só ligam dados do próprio usuário', async () => {
+  await como('authenticated', ANA, `insert into clientes (id, nome, alterado_em) values ('cl', 'Loja', 1)`)
+  const pedido = (id: string, extra = "'orcamento'") => `insert into pedidos (id, numero, cliente_id, etapa, data, alterado_em) values ('${id}', 1, 'cl', ${extra}, '2026-12-25', 1) returning id`
+  expect(await como('authenticated', ANA, pedido('p1'))).toHaveLength(1)
+  await expect(como('authenticated', BIA, pedido('p2'))).rejects.toThrow(/foreign key/)
+  await expect(como('authenticated', ANA, pedido('p3', "'inventada'"))).rejects.toThrow(/check/)
+  const item = `insert into itens_pedido (id, pedido_id, descricao, quantidade, preco_centavos, custo, alterado_em) values ('i', 'p1', 'Placa', 2, 4000, '{}', 1) returning id`
+  expect(await como('authenticated', ANA, item)).toHaveLength(1)
+  await expect(como('authenticated', BIA, item)).rejects.toThrow(/foreign key/)
+  const pg = (v: number) => `insert into pagamentos (id, pedido_id, tipo, valor_centavos, forma, data, alterado_em) values ('g', 'p1', 'recebido', ${v}, 'pix', '2026-12-25', 1) returning id`
+  expect(await como('authenticated', ANA, pg(100))).toHaveLength(1)
+  await expect(como('authenticated', ANA, pg(0))).rejects.toThrow(/check/)
+  for (const t of ['clientes', 'pedidos', 'itens_pedido', 'pagamentos']) expect(await como('authenticated', BIA, `select * from ${t}`)).toEqual([])
+})
+
+it('só o dono apaga o próprio arquivo', async () => {
+  await como('authenticated', ANA, `insert into storage.objects values ('anexos', '${ANA}/logo')`)
+  expect(await como('authenticated', BIA, `delete from storage.objects where name = '${ANA}/logo' returning name`)).toEqual([])
+  expect(await como('authenticated', ANA, `delete from storage.objects where name = '${ANA}/logo' returning name`)).toHaveLength(1)
 })
