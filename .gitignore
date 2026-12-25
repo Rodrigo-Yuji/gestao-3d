@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+.env.*
+*.log
+*.pem
+*.jks
+*.keystore
+backup-gestao-3d-*.json
