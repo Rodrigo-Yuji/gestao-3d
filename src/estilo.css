@@ -183,3 +183,8 @@ summary { cursor: pointer; min-height: 44px; display: flex; align-items: center;
 .progresso > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; font-variant-numeric: tabular-nums; }
 progress { width: 100%; height: 14px; accent-color: var(--marca); }
 @media print { .so-impresso { display: block; } .cartao { break-inside: avoid; } .rolagem { overflow: visible; } a { color: inherit; text-decoration: none; } }
+
+/* Rótulo de duas linhas não desce o campo: rótulo, entrada e ajuda ficam na mesma altura em toda a linha. */
+.grade > *, .dupla > .campo { grid-row: span 3; }
+.grade > .campo, .dupla > .campo { display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); align-self: stretch; align-content: start; }
+.grade > .campo > label, .dupla > .campo > label { align-self: end; }

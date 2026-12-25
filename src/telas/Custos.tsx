@@ -10,7 +10,7 @@ type Chave = 'kwh_centesimos_centavo' | 'consumo_watts' | 'desgaste_hora_centavo
 interface Def { rotulo: string; casas: number; antes?: string; depois?: string; ajuda: string; max?: number }
 const CAMPOS: Record<Chave, Def> = {
   kwh_centesimos_centavo: { rotulo: 'Preço do kWh', casas: 4, antes: 'R$', ajuda: 'Valor total da conta de luz dividido pelos kWh usados.' },
-  consumo_watts: { rotulo: 'Consumo médio da impressora', casas: 0, depois: 'W', ajuda: 'Média durante a impressão, não a potência máxima.' },
+  consumo_watts: { rotulo: 'Consumo médio', casas: 0, depois: 'W', ajuda: 'Média durante a impressão, não a potência máxima.' },
   desgaste_hora_centavos: { rotulo: 'Desgaste por hora', casas: 2, antes: 'R$', ajuda: 'Preço da impressora e das peças dividido pelas horas de vida útil.' },
   falhas_bp: { rotulo: 'Falhas', casas: 2, depois: '%', ajuda: 'Acréscimo para cobrir impressões perdidas.', max: 10000 },
   hora_trabalho_centavos: { rotulo: 'Valor da sua hora', casas: 2, antes: 'R$', ajuda: 'Usado no tempo de preparo, acabamento e montagem.' },
