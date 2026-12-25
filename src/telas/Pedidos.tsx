@@ -6,11 +6,11 @@ import { hoje } from '../dados/estoque'
 import type { Cliente, ItemPedido, Pagamento, Pedido, Producao, Pronto } from '../dados/tipos'
 import { criarPedido, mudarEtapa, vivos } from '../dados/vendas'
 import { dataBR, reais } from '../numeros'
-import { atrasado, emAberto, ETAPAS, nomeEtapa, proximaEtapa, resumir, type Resumo } from '../pedidos'
+import { atrasado, emAberto, ETAPAS, nomeEtapa, proximaEtapa, resumir, type Feito, type Resumo } from '../pedidos'
 import { Campo, Janela, Segmentos, Selecao } from '../ui/pecas'
 
 export const semAcento = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()
-export interface VendaAberta { pedido: Pedido; cliente?: Cliente; itens: ItemPedido[]; resumo: Resumo }
+export interface VendaAberta { pedido: Pedido; cliente?: Cliente; itens: ItemPedido[]; pagamentos: Pagamento[]; feito: Feito; resumo: Resumo }
 
 function agrupar<T extends { pedido_id: string }>(l: T[]) {
   const m = new Map<string, T[]>()
@@ -26,8 +26,8 @@ export function useVendas(): VendaAberta[] | undefined {
     const producoes = agrupar(vivos(await banco.producoes.toArray()).filter(x => x.pedido_id) as (Producao & { pedido_id: string })[]), prontos = agrupar(vivos(await banco.prontos.toArray()).filter(x => x.pedido_id) as (Pronto & { pedido_id: string })[])
     const nomes = new Map(clientes.map(c => [c.id, c])), is = agrupar(vivos(itens)), ps = agrupar<Pagamento>(vivos(pagamentos))
     return vivos(pedidos).map(pedido => {
-      const deste = is.get(pedido.id) ?? []
-      return { pedido, cliente: nomes.get(pedido.cliente_id ?? ''), itens: deste, resumo: resumir(pedido, deste, ps.get(pedido.id) ?? [], { producoes: producoes.get(pedido.id) ?? [], prontos: prontos.get(pedido.id) ?? [] }) }
+      const deste = is.get(pedido.id) ?? [], pagos = ps.get(pedido.id) ?? [], feito = { producoes: producoes.get(pedido.id) ?? [], prontos: prontos.get(pedido.id) ?? [] }
+      return { pedido, cliente: nomes.get(pedido.cliente_id ?? ''), itens: deste, pagamentos: pagos, feito, resumo: resumir(pedido, deste, pagos, feito) }
     }).sort((a, b) => (a.pedido.prazo ?? '9999').localeCompare(b.pedido.prazo ?? '9999') || b.pedido.numero - a.pedido.numero)
   }, [banco])
 }

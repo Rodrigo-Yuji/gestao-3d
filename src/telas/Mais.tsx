@@ -16,8 +16,8 @@ import { aplicarTema, temaAtual, type Tema } from '../ui/tema'
 const TEMAS: [Tema, string][] = [['sistema', 'Automático'], ['claro', 'Claro'], ['escuro', 'Escuro']]
 
 async function lerLixeira(banco: Banco) {
-  const [producoes, prontos, clientes, pedidos, itensPedido, pagamentos, canais, materiais, movimentos, produtos, variacoes, anexos] = await Promise.all([
-    banco.producoes.toArray(), banco.prontos.toArray(), banco.clientes.toArray(), banco.pedidos.toArray(), banco.itens_pedido.toArray(), banco.pagamentos.toArray(),
+  const [despesas, recorrencias, producoes, prontos, clientes, pedidos, itensPedido, pagamentos, canais, materiais, movimentos, produtos, variacoes, anexos] = await Promise.all([
+    banco.despesas.toArray(), banco.recorrencias.toArray(), banco.producoes.toArray(), banco.prontos.toArray(), banco.clientes.toArray(), banco.pedidos.toArray(), banco.itens_pedido.toArray(), banco.pagamentos.toArray(),
     banco.canais.toArray(), banco.materiais.toArray(), banco.movimentos.toArray(), banco.produtos.toArray(), banco.variacoes.toArray(), banco.anexos.toArray()])
   const material = new Map(materiais.map(m => [m.id, nomeMaterial(m)]))
   const produto = new Map(produtos.map(p => [p.id, p.nome]))
@@ -32,6 +32,8 @@ async function lerLixeira(banco: Banco) {
   juntar('pagamentos', 'Pagamento', pagamentos, p => `${numero.get(p.pedido_id)}: ${reais(p.valor_centavos)}`)
   juntar('canais', 'Canal', canais, c => c.nome)
   juntar('materiais', 'Material', materiais, nomeMaterial)
+  juntar('despesas', 'Despesa', despesas, d => `${d.descricao}: ${reais(d.valor_centavos)}`)
+  juntar('recorrencias', 'Despesa que repete', recorrencias, d => d.descricao)
   juntar('producoes', 'Impressão', producoes, p => `${p.quantidade}x ${p.descricao}`)
   // O que veio de uma impressão volta junto com ela; o que veio de um cancelamento, ao reabrir o pedido.
   juntar('prontos', 'Produtos prontos', prontos.filter(x => !x.producao_id && x.tipo !== 'cancelamento'), () => 'Movimento de prontos')
@@ -98,6 +100,7 @@ export function Mais() {
     <>
       <h1>Mais</h1>
       <ul className="lista cartao so-celular">
+        <li><Link to="/produtos"><strong className="cresce">Produtos</strong><span aria-hidden="true">›</span></Link></li>
         <li><Link to="/calculadora"><strong className="cresce">Calculadora de preço</strong><span aria-hidden="true">›</span></Link></li>
         <li><Link to="/clientes"><strong className="cresce">Clientes</strong><span aria-hidden="true">›</span></Link></li>
         <li><Link to="/estoque"><strong className="cresce">Estoque</strong><span aria-hidden="true">›</span></Link></li>

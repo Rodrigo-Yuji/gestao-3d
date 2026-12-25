@@ -180,6 +180,21 @@ export interface Pronto extends Linha {
   data: string
 }
 
+export interface Recorrencia extends Linha { descricao: string; categoria: string; valor_centavos: number; so_caixa: boolean; dia: number; inicio: string }
+export interface Despesa extends Linha {
+  descricao: string
+  categoria: string
+  valor_centavos: number
+  /** Já está no custo das peças: sai do caixa, mas não desconta do lucro outra vez. */
+  so_caixa: boolean
+  data: string
+  paga_em: string | null
+  recorrencia_id: string | null
+  observacao: string | null
+}
+/** O id é o mês, como 2026-12. */
+export interface Meta extends Linha { faturamento_centavos: number | null; lucro_centavos: number | null }
+
 export interface Tabelas {
   configuracoes: Configuracoes
   canais: Canal
@@ -193,6 +208,9 @@ export interface Tabelas {
   pagamentos: Pagamento
   producoes: Producao
   prontos: Pronto
+  recorrencias: Recorrencia
+  despesas: Despesa
+  metas: Meta
   anexos: Anexo
 }
 export type NomeTabela = keyof Tabelas
@@ -277,6 +295,12 @@ export const COLUNAS: Record<NomeTabela, Record<string, Regra>> = {
     material_id: texto(64), tipo: umDe('inicial', 'compra', 'uso', 'perda', 'ajuste'), quantidade_mil: numero(-MAX),
     valor_centavos: inteiro(), motivo: textoLivre(200), data, producao_id: textoLivre(64),
   },
+  recorrencias: { descricao: texto(120), categoria: texto(40), valor_centavos: numero(1), so_caixa: logico, dia: numero(1, 31), inicio: data },
+  despesas: {
+    descricao: texto(120), categoria: texto(40), valor_centavos: numero(1), so_caixa: logico, data, paga_em: vazioOu(data),
+    recorrencia_id: textoLivre(64), observacao: textoLivre(300),
+  },
+  metas: { faturamento_centavos: inteiro(), lucro_centavos: inteiro() },
   anexos: {
     dono_id: texto(64), tipo: umDe('foto', 'arquivo', 'link'), nome: texto(160), url: vazioOu(urlSegura),
     caminho: textoLivre(64), tamanho: inteiro(), apagado: logico,

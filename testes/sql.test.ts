@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from 'vitest'
 
 const ANA = '00000000-0000-0000-0000-00000000000a'
 const BIA = '00000000-0000-0000-0000-00000000000b'
-const sql = ['001_base', '002_estoque_produtos', '003_vendas', '004_producao'].map(f => readFileSync(`supabase/${f}.sql`, 'utf8')).join('\n')
+const sql = ['001_base', '002_estoque_produtos', '003_vendas', '004_producao', '005_financeiro'].map(f => readFileSync(`supabase/${f}.sql`, 'utf8')).join('\n')
 let db: PGlite
 
 async function como<T>(papel: 'authenticated' | 'anon', uid: string, comando: string) {
@@ -66,7 +66,7 @@ it('toda tabela tem RLS ligada e fechada para quem não entrou', async () => {
   const { rows } = await db.query<{ relname: string; relrowsecurity: boolean; anon: boolean; apagar: boolean }>(`
     select relname, relrowsecurity, has_table_privilege('anon', oid, 'select') anon, has_table_privilege('authenticated', oid, 'delete') apagar
     from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`)
-  expect(rows.length).toBe(13)
+  expect(rows.length).toBe(16)
   for (const r of rows) expect(r).toMatchObject({ relrowsecurity: true, anon: false, apagar: false })
 })
 

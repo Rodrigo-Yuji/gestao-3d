@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie'
-import { TABELAS, type Anexo, type Canal, type Cliente, type Configuracoes, type ItemPedido, type Linha, type Material, type Movimento, type NomeTabela, type Pagamento, type Pedido, type Producao, type Produto, type Pronto, type Tabelas, type Variacao } from './tipos'
+import { TABELAS, type Anexo, type Canal, type Cliente, type Configuracoes, type Despesa, type ItemPedido, type Linha, type Material, type Meta, type Movimento, type NomeTabela, type Pagamento, type Pedido, type Producao, type Produto, type Pronto, type Recorrencia, type Tabelas, type Variacao } from './tipos'
 
 /** Conteúdo de um anexo guardado no aparelho. enviar = 1 enquanto não subiu. */
 export interface Arquivo { caminho: string; blob: Blob; enviar: 0 | 1 }
@@ -17,6 +17,9 @@ export class Banco extends Dexie {
   pagamentos!: Table<Pagamento, string>
   producoes!: Table<Producao, string>
   prontos!: Table<Pronto, string>
+  recorrencias!: Table<Recorrencia, string>
+  despesas!: Table<Despesa, string>
+  metas!: Table<Meta, string>
   anexos!: Table<Anexo, string>
   arquivos!: Table<Arquivo, string>
   /** Arquivos a apagar do servidor (LGPD). */
@@ -46,6 +49,7 @@ export class Banco extends Dexie {
       prontos: 'id, pendente, variacao_id, pedido_id, producao_id',
       movimentos: 'id, pendente, material_id, producao_id',
     })
+    this.version(5).stores({ recorrencias: 'id, pendente', despesas: 'id, pendente', metas: 'id, pendente' })
   }
 
   tabela(nome: NomeTabela) {

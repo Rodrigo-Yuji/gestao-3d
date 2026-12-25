@@ -1,7 +1,7 @@
 import type { Banco } from './banco'
 import { COLUNAS, PADROES, TABELAS, type Linha, type NomeTabela } from './tipos'
 
-const VERSAO = 4
+const VERSAO = 5
 type Registro = Record<string, unknown>
 export interface Backup { app: 'gestao-3d'; versao: number; criado_em: string; tabelas: Record<NomeTabela, Registro[]> }
 

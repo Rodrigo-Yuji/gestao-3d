@@ -174,3 +174,12 @@ summary { cursor: pointer; min-height: 44px; display: flex; align-items: center;
 
 /* Etapa 4 */
 .botao-texto { min-height: 48px; display: inline-grid; place-items: center; font-weight: 600; text-decoration: none; }
+
+/* Etapa 5 */
+.so-impresso { display: none; }
+.titulo h2, .titulo p { margin: 0; }
+.numeros dd.comparacao { font-size: .9rem; font-weight: 400; color: var(--suave); white-space: normal; line-height: 1.3; }
+.progresso { margin-bottom: 1rem; }
+.progresso > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; font-variant-numeric: tabular-nums; }
+progress { width: 100%; height: 14px; accent-color: var(--marca); }
+@media print { .so-impresso { display: block; } .cartao { break-inside: avoid; } .rolagem { overflow: visible; } a { color: inherit; text-decoration: none; } }

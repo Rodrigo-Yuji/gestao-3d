@@ -3,6 +3,8 @@ import { HashRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { registerSW } from 'virtual:pwa-register'
 import { Banco } from './dados/banco'
 import { ContextoDados, useSincronia, type Sincronia } from './dados/contexto'
+import { gerarRecorrentes } from './dados/despesas'
+import { hoje } from './dados/estoque'
 import { supabase } from './dados/supabase'
 import { Calculadora } from './telas/Calculadora'
 import { Canais } from './telas/Canais'
@@ -10,6 +12,7 @@ import { ClienteAberto, Clientes } from './telas/Clientes'
 import { Custos } from './telas/Custos'
 import { Entrar } from './telas/Entrar'
 import { Estoque, MaterialAberto } from './telas/Estoque'
+import { Financeiro } from './telas/Financeiro'
 import { Inicio } from './telas/Inicio'
 import { Mais } from './telas/Mais'
 import { ItemAberto } from './telas/Item'
@@ -65,13 +68,16 @@ const Carregando = ({ texto }: { texto: string }) => <main className="carregando
 
 // No celular, os itens marcados ficam dentro de Mais.
 const MENU: [string, NomeIcone, string, string?][] = [
-  ['/', 'inicio', 'Início'], ['/pedidos', 'pedidos', 'Pedidos'], ['/clientes', 'clientes', 'Clientes', 'so-computador'], ['/producao', 'producao', 'Produção'], ['/calculadora', 'calculadora', 'Calcular', 'so-computador'], ['/produtos', 'produtos', 'Produtos'], ['/estoque', 'estoque', 'Estoque', 'so-computador'],
+  ['/', 'inicio', 'Início'], ['/pedidos', 'pedidos', 'Pedidos'], ['/clientes', 'clientes', 'Clientes', 'so-computador'], ['/producao', 'producao', 'Produção'], ['/calculadora', 'calculadora', 'Calcular', 'so-computador'], ['/financeiro', 'financeiro', 'Financeiro'], ['/produtos', 'produtos', 'Produtos', 'so-computador'], ['/estoque', 'estoque', 'Estoque', 'so-computador'],
   ['/custos', 'custos', 'Custos', 'so-computador'], ['/canais', 'canais', 'Canais', 'so-computador'], ['/mais', 'mais', 'Mais'],
 ]
 
 function Aberto({ usuario, esquecer }: { usuario: Usuario | null; esquecer: () => void }) {
   const banco = useMemo(() => new Banco(usuario?.id ?? 'local'), [usuario?.id])
   const sinc = useSincronia(banco, usuario?.id ?? null)
+
+  // Cria as despesas do mês que se repetem, só depois de conhecer as que já existem na conta.
+  useEffect(() => { if (!usuario || sinc.ultima) void gerarRecorrentes(banco, hoje()) }, [banco, usuario, sinc.ultima])
 
   async function entrarDeNovo() {
     await supabase?.auth.signOut({ scope: 'local' })
@@ -119,6 +125,7 @@ function Aberto({ usuario, esquecer }: { usuario: Usuario | null; esquecer: () =
               <Route path="/clientes" element={<Clientes />} />
               <Route path="/clientes/:id" element={<ClienteAberto />} />
               <Route path="/producao" element={<Producao />} />
+              <Route path="/financeiro" element={<Financeiro />} />
               <Route path="/calculadora" element={<Calculadora />} />
               <Route path="/produtos" element={<Produtos />} />
               <Route path="/produtos/:id" element={<ProdutoAberto />} />

@@ -26,3 +26,6 @@ export const dataBR = (iso: string) => iso.split('-').reverse().join('/')
 
 export const reais = (centavos: number) =>
   ((Math.round(centavos) || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+/** "2026-12" vira "dezembro de 2026". */
+export const nomeMes = (ym: string) => new Date(`${ym}-15T12:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
