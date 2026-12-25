@@ -94,7 +94,7 @@ function TrazerLocal({ banco, usuario }: { banco: Banco; usuario: string | null 
   if (!ha) return null
   async function trazer() {
     const local = new Banco('local')
-    await restaurarBackup(banco, await criarBackup(local))
+    await restaurarBackup(banco, { dados: await criarBackup(local), arquivos: new Map() })
     await banco.arquivos.bulkPut((await local.arquivos.toArray()).map(a => ({ ...a, enviar: 1 as const })))
     await local.delete()
     setHa(false)

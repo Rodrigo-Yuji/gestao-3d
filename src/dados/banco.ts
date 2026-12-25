@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie'
-import { TABELAS, type Anexo, type Canal, type Cliente, type Configuracoes, type Despesa, type ItemPedido, type Linha, type Material, type Meta, type Movimento, type NomeTabela, type Pagamento, type Pedido, type Producao, type Produto, type Pronto, type Recorrencia, type Tabelas, type Variacao } from './tipos'
+import { registrar } from './historico'
+import { TABELAS, type Anexo, type Canal, type Cliente, type Configuracoes, type Despesa, type Historico, type ItemPedido, type Linha, type Material, type Meta, type Movimento, type NomeTabela, type Pagamento, type Pedido, type Producao, type Produto, type Pronto, type Recorrencia, type Tabelas, type Variacao } from './tipos'
 
 /** Conteúdo de um anexo guardado no aparelho. enviar = 1 enquanto não subiu. */
 export interface Arquivo { caminho: string; blob: Blob; enviar: 0 | 1 }
@@ -20,6 +21,7 @@ export class Banco extends Dexie {
   recorrencias!: Table<Recorrencia, string>
   despesas!: Table<Despesa, string>
   metas!: Table<Meta, string>
+  historico!: Table<Historico, string>
   anexos!: Table<Anexo, string>
   arquivos!: Table<Arquivo, string>
   /** Arquivos a apagar do servidor (LGPD). */
@@ -50,6 +52,7 @@ export class Banco extends Dexie {
       movimentos: 'id, pendente, material_id, producao_id',
     })
     this.version(5).stores({ recorrencias: 'id, pendente', despesas: 'id, pendente', metas: 'id, pendente' })
+    this.version(6).stores({ historico: 'id, pendente, grupo_id' })
   }
 
   tabela(nome: NomeTabela) {
@@ -65,10 +68,13 @@ export const gravar = <T,>(banco: Banco, tarefa: () => Promise<T>) => banco.tran
 /** Grava no aparelho e marca para envio. Nunca depende de internet. */
 export async function salvar<N extends NomeTabela>(banco: Banco, nome: N, id: string, dados: Partial<DadosDe<N>>, excluido_em: number | null = null) {
   const tabela = banco.tabela(nome)
-  await banco.transaction('rw', tabela, async () => {
+  // Produtos e pedidos entram só para dar nome ao registro do histórico.
+  await banco.transaction('rw', [tabela, banco.historico, banco.pedidos, banco.produtos], async () => {
     const antes = await tabela.get(id)
     const alterado_em = Math.max(Date.now(), (antes?.alterado_em ?? 0) + 1)
-    await tabela.put({ ...antes, ...dados, id, alterado_em, excluido_em, pendente: 1 } as Linha)
+    const depois = { ...antes, ...dados, id, alterado_em, excluido_em, pendente: 1 } as Linha
+    await tabela.put(depois)
+    await registrar(banco, nome, antes, depois)
   })
 }
 
@@ -84,7 +90,8 @@ export const restaurarDaLixeira = (b: Banco, nome: NomeTabela, id: string) => sa
 
 export async function contarPendentes(banco: Banco) {
   const n = await Promise.all([
-    ...TABELAS.map(t => banco.tabela(t).where('pendente').equals(1).count()),
+    // O histórico acompanha cada alteração: contar os dois confundiria.
+    ...TABELAS.filter(t => t !== 'historico').map(t => banco.tabela(t).where('pendente').equals(1).count()),
     banco.arquivos.where('enviar').equals(1).count(),
     banco.apagar.count(),
   ])

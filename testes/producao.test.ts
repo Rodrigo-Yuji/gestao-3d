@@ -99,7 +99,7 @@ describe('produção', () => {
     await f.paraEstoque(1)
     const s = new Servidor(), outro = new Banco(`outro-${Math.random()}`)
     await sincronizar(f.b, s); await sincronizar(outro, s)
-    expect(s.ordem.slice(-3)).toEqual(['producoes', 'prontos', 'movimentos'])
+    expect(s.ordem.slice(-4)).toEqual(['producoes', 'prontos', 'movimentos', 'historico'])
     expect(await outro.prontos.count()).toBe(1)
   })
 })

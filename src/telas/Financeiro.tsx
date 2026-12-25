@@ -11,7 +11,7 @@ import { csv, xlsx, type Aba, type Celula } from '../exportar'
 import { anterior, AVULSO, calcular, mesDe, ranking, situacao, type Base, type Filtro, type Posicao, type Resultado } from '../financeiro'
 import { dataBR, lerDecimal, mostrarDecimal, nomeMes, porcento, reais } from '../numeros'
 import { nomeEtapa } from '../pedidos'
-import { baixarBlob } from '../ui/anexos'
+import { baixarBlob, imprimir } from '../ui/android'
 import { LinhaConta } from '../ui/ficha'
 import { Campo, Janela, Segmentos, Selecao } from '../ui/pecas'
 import { Despesas } from './Despesas'
@@ -156,13 +156,6 @@ function ResumoFinanceiro() {
     </>}
     {meta && <DefinirMeta mes={ym} atual={metaDoMes} fechar={() => setMeta(false)} />}
   </>
-}
-
-function imprimir(nome: string) {
-  const antes = document.title
-  document.title = nome // vira o nome do PDF
-  addEventListener('afterprint', () => { document.title = antes }, { once: true })
-  print()
 }
 
 function Numero({ nome, valor, antes }: { nome: string; valor: number; antes: number }) {

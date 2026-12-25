@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from 'vitest'
 
 const ANA = '00000000-0000-0000-0000-00000000000a'
 const BIA = '00000000-0000-0000-0000-00000000000b'
-const sql = ['001_base', '002_estoque_produtos', '003_vendas', '004_producao', '005_financeiro'].map(f => readFileSync(`supabase/${f}.sql`, 'utf8')).join('\n')
+const sql = ['001_base', '002_estoque_produtos', '003_vendas', '004_producao', '005_financeiro', '006_historico'].map(f => readFileSync(`supabase/${f}.sql`, 'utf8')).join('\n')
 let db: PGlite
 
 async function como<T>(papel: 'authenticated' | 'anon', uid: string, comando: string) {
@@ -66,7 +66,7 @@ it('toda tabela tem RLS ligada e fechada para quem não entrou', async () => {
   const { rows } = await db.query<{ relname: string; relrowsecurity: boolean; anon: boolean; apagar: boolean }>(`
     select relname, relrowsecurity, has_table_privilege('anon', oid, 'select') anon, has_table_privilege('authenticated', oid, 'delete') apagar
     from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`)
-  expect(rows.length).toBe(16)
+  expect(rows.length).toBe(17)
   for (const r of rows) expect(r).toMatchObject({ relrowsecurity: true, anon: false, apagar: false })
 })
 
@@ -114,4 +114,13 @@ it('produção liga só dados do próprio usuário e exige motivo na perda', asy
   await expect(como('authenticated', BIA, prod('x1', 'producao'))).rejects.toThrow(/foreign key/)
   await expect(como('authenticated', ANA, prod('x2', 'perda'))).rejects.toThrow(/check/)
   await expect(como('authenticated', ANA, `insert into movimentos (id, material_id, tipo, quantidade_mil, data, alterado_em, producao_id) values ('mx', 'm1', 'uso', -5, '2026-12-25', 1, 'nada')`)).rejects.toThrow(/foreign key/)
+})
+
+it('o histórico não pode ser reescrito', async () => {
+  const h = (rotulo: string, em: number) => `insert into historico (id, tabela, registro_id, grupo_id, acao, rotulo, em, alterado_em) values ('h', 'pedidos', 'p1', 'p1', 'alterou', '${rotulo}', 1, ${em})
+    on conflict (user_id, id) do update set rotulo = excluded.rotulo, alterado_em = excluded.alterado_em returning rotulo`
+  expect(await como('authenticated', ANA, h('Pedido 1', 1))).toHaveLength(1)
+  expect(await como('authenticated', ANA, h('Falso', 2))).toEqual([])
+  expect(await como('authenticated', ANA, 'select rotulo from historico')).toEqual([{ rotulo: 'Pedido 1' }])
+  expect(await como('authenticated', BIA, 'select * from historico')).toEqual([])
 })

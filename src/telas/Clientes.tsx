@@ -7,7 +7,7 @@ import type { Cliente } from '../dados/tipos'
 import { apagarDadosPessoais, clienteNovo, criarPedido, exportarCliente } from '../dados/vendas'
 import { reais } from '../numeros'
 import { linkWhatsApp } from '../pedidos'
-import { baixarBlob } from '../ui/anexos'
+import { baixarBlob } from '../ui/android'
 import { Campo, Janela, Texto, Voltar } from '../ui/pecas'
 import { ListaPedidos, semAcento, useVendas } from './Pedidos'
 

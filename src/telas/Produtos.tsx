@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { HistoricoDe } from './Historico'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { calcularCusto } from '../calculo'
 import { criar, mandarParaLixeira, salvar, gravar } from '../dados/banco'
@@ -183,6 +184,7 @@ function EditarVariacao({ variacao: v, catalogo: c }: { variacao: Variacao; cata
         <button type="button" onClick={async () => { if (await guardar()) ir(`/calculadora?v=${v.id}`) }}>Salvar e calcular preço</button>
         <span role="status" className={aviso?.erro ? 'texto-erro' : ''}>{aviso?.texto}</span>
       </div>
+      <HistoricoDe id={v.id} />
       {kits.length ? <p className="suave">Faz parte de {kits.map(k => nomeVariacao(k, c)).join(', ')}.</p>
         : !unica && <button type="button" className="texto perigo" onClick={async () => { await mandarParaLixeira(banco, 'variacoes', v.id); ir(`/produtos/${v.produto_id}`) }}>Mover para a lixeira</button>}
     </form>

@@ -3,7 +3,7 @@ import { copiarCusto, emAberto, impedimento, pecasFeitas, type Feito } from '../
 import { criar, mandarParaLixeira, salvar, type Banco, type DadosDe, gravar } from './banco'
 import { lerCatalogo, nomeVariacao } from './catalogo'
 import { hoje } from './estoque'
-import type { Canal, Cliente, Etapa, ItemPedido, Pedido } from './tipos'
+import type { Anexo, Canal, Cliente, Etapa, ItemPedido, Pedido } from './tipos'
 
 export const vivos = <T extends { excluido_em: number | null }>(l: T[]) => l.filter(x => !x.excluido_em)
 export const itensDe = async (b: Banco, pedido: string) =>
@@ -119,6 +119,16 @@ export async function exportarCliente(b: Banco, c: Cliente) {
   }
 }
 
+/** Apaga o conteúdo de vez, aqui e no servidor, se nenhum outro anexo usa o mesmo arquivo. */
+export async function apagarAnexo(b: Banco, a: Anexo) {
+  await gravar(b, async () => {
+    await salvar(b, 'anexos', a.id, { nome: 'Removido', apagado: true, ...(a.tipo === 'link' ? { url: 'https://removido.invalid' } : {}) }, a.excluido_em ?? Date.now())
+    if (!a.caminho || (await b.anexos.toArray()).some(x => x.id !== a.id && !x.apagado && x.caminho === a.caminho)) return
+    await b.arquivos.delete(a.caminho)
+    await b.apagar.put({ caminho: a.caminho })
+  })
+}
+
 /** LGPD: apaga os dados pessoais de vez e mantém os valores dos pedidos. */
 export async function apagarDadosPessoais(b: Banco, id: string): Promise<string> {
   return gravar(b, async () => {
@@ -134,10 +144,7 @@ export async function apagarDadosPessoais(b: Banco, id: string): Promise<string>
       for (const x of await b.producoes.where('pedido_id').equals(p.id).toArray()) await salvar(b, 'producoes', x.id, { motivo: x.motivo && 'Removido', ...(x.variacao_id ? {} : { descricao: 'Item avulso' }) }, x.excluido_em)
       for (const x of (await b.producoes.where('pedido_id').equals(p.id).toArray()).filter(y => !y.variacao_id))
         for (const m of await b.movimentos.where('producao_id').equals(x.id).toArray()) await salvar(b, 'movimentos', m.id, { motivo: null }, m.excluido_em)
-      for (const a of await b.anexos.where('dono_id').anyOf([p.id, ...itens.map(i => i.id)]).toArray()) {
-        await salvar(b, 'anexos', a.id, { nome: 'Removido', apagado: true, ...(a.tipo === 'link' ? { url: 'https://removido.invalid' } : {}) }, a.excluido_em ?? Date.now())
-        if (a.caminho) { await b.arquivos.delete(a.caminho); await b.apagar.put({ caminho: a.caminho }) }
-      }
+      for (const a of await b.anexos.where('dono_id').anyOf([p.id, ...itens.map(i => i.id)]).toArray()) await apagarAnexo(b, a)
     }
     return ''
   })

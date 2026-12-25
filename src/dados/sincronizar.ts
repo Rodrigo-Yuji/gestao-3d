@@ -83,7 +83,9 @@ export async function sincronizar(banco: Banco, remoto: Remoto) {
     Promise.all(TABELAS.map(n => banco.tabela(n).where('pendente').equals(1).toArray())))
   for (const [i, nome] of TABELAS.entries()) await mandar(banco, remoto, nome, pendentes[i])
   // Conteúdo apagado por LGPD some também dos outros aparelhos, antes de qualquer envio.
-  await banco.arquivos.bulkDelete((await banco.anexos.toArray()).flatMap(a => (a.apagado && a.caminho ? [a.caminho] : [])))
+  // Produto duplicado divide o arquivo com o original: só sai quando ninguém mais usa.
+  const anexos = await banco.anexos.toArray(), emUso = new Set(anexos.filter(a => !a.apagado).map(a => a.caminho))
+  await banco.arquivos.bulkDelete(anexos.flatMap(a => (a.apagado && a.caminho && !emUso.has(a.caminho) ? [a.caminho] : [])))
   for (const { caminho } of await banco.apagar.toArray()) {
     await remoto.apagarArquivo(caminho)
     await banco.apagar.delete(caminho)

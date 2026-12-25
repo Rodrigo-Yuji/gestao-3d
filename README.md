@@ -26,3 +26,6 @@ Os arquivos em `supabase/` são executados em ordem no SQL Editor. Endereço e c
 - Apagar dados pessoais de um cliente limpa os registros e remove os arquivos do Storage; os valores dos pedidos ficam.
 - Produção: cada impressão registrada baixa o estoque com o gasto real. Perdas e reimpressões entram no lucro real; a porcentagem de falhas serve só para o preço. Regras em `src/dados/producao.ts`.
 - Financeiro: a venda conta em `aceito_em`; o caixa, na data do dinheiro. Despesas marcadas `so_caixa` já estão no custo das peças. Contas em `src/financeiro.ts`.
+- Histórico: `salvar` grava a alteração e o registro na mesma transação (`src/dados/historico.ts`). Dado pessoal entra só como nome do campo. No servidor, nada é reescrito.
+- Backup: `.zip` com `dados.json` e `arquivos/`. Ainda lê os `.json` antigos. O que foi apagado de vez não volta.
+- Android: `public/android.json` diz qual é o APK mais novo; o app instalado compara e avisa. O projeto Android e a chave ficam fora deste repositório.

@@ -13,6 +13,7 @@ import { Custos } from './telas/Custos'
 import { Entrar } from './telas/Entrar'
 import { Estoque, MaterialAberto } from './telas/Estoque'
 import { Financeiro } from './telas/Financeiro'
+import { Historico } from './telas/Historico'
 import { Inicio } from './telas/Inicio'
 import { Mais } from './telas/Mais'
 import { ItemAberto } from './telas/Item'
@@ -21,6 +22,7 @@ import { Orcamento } from './telas/Orcamento'
 import { Pedidos } from './telas/Pedidos'
 import { Producao } from './telas/Producao'
 import { ProdutoAberto, Produtos, VariacaoAberta } from './telas/Produtos'
+import { apkNovo } from './ui/android'
 import { Icone, type NomeIcone } from './ui/pecas'
 
 const CHAVE_USUARIO = 'gestao3d.usuario'
@@ -134,6 +136,7 @@ function Aberto({ usuario, esquecer }: { usuario: Usuario | null; esquecer: () =
               <Route path="/estoque/:id" element={<MaterialAberto />} />
               <Route path="/custos" element={<Custos />} />
               <Route path="/canais" element={<Canais />} />
+              <Route path="/historico" element={<Historico />} />
               <Route path="/mais" element={<Mais />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
@@ -155,9 +158,12 @@ function Estado({ sinc, entrarDeNovo }: { sinc: Sincronia; entrarDeNovo: () => v
 
 function Atualizacao() {
   const [atualizar, setAtualizar] = useState<(() => void) | null>(null)
+  const [apk, setApk] = useState<string | null>(null)
+  useEffect(() => { apkNovo().then(setApk, () => {}) }, [])
   useEffect(() => {
     const aplicar = registerSW({ onNeedRefresh: () => setAtualizar(() => () => void aplicar(true)) })
   }, [])
+  if (!atualizar && apk) return <div className="atualizar" role="status">Há um aplicativo novo para instalar.<a className="botao" href={apk} target="_blank" rel="noopener noreferrer">Baixar</a></div>
   if (!atualizar) return null
   return <div className="atualizar" role="status">Há uma versão nova do app.<button onClick={atualizar}>Atualizar</button></div>
 }

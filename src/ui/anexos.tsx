@@ -4,6 +4,7 @@ import { criar, mandarParaLixeira, gravar } from '../dados/banco'
 import { useDados } from '../dados/contexto'
 import { abrirArquivo } from '../dados/supabase'
 import { urlSegura, type Anexo } from '../dados/tipos'
+import { baixarBlob } from './android'
 import { Campo } from './pecas'
 
 const LIMITE = 20 * 1024 * 1024
@@ -35,15 +36,6 @@ async function reduzir(f: File): Promise<Blob> {
   ctx.fillRect(0, 0, tela.width, tela.height)
   ctx.drawImage(img, 0, 0, tela.width, tela.height)
   return new Promise((ok, falha) => tela.toBlob(b => (b ? ok(b) : falha(new Error('Imagem inválida'))), 'image/jpeg', 0.85))
-}
-
-export function baixarBlob(blob: Blob, nome: string) {
-  const url = URL.createObjectURL(blob)
-  const el = document.createElement('a')
-  el.href = url
-  el.download = nome
-  el.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
 export function Anexos({ dono, titulo = 'Foto e arquivos', comFoto = true, aoMudar }: { dono: string; titulo?: string; comFoto?: boolean; aoMudar?: () => void }) {

@@ -2,10 +2,13 @@ import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { restaurarDaLixeira, salvar, type Banco } from '../dados/banco'
-import { nomeMaterial } from '../dados/estoque'
+import { hoje, nomeMaterial } from '../dados/estoque'
 import { desfazerProducao } from '../dados/producao'
 import type { NomeTabela } from '../dados/tipos'
-import { criarBackup, lerBackup, restaurarBackup, type Backup } from '../dados/backup'
+import { criarBackupCompleto, lerBackupCompleto, restaurarBackup, type BackupCompleto } from '../dados/backup'
+import { abrirArquivo } from '../dados/supabase'
+import { apagarAnexo, apagarDadosPessoais } from '../dados/vendas'
+import { android, baixarBlob } from '../ui/android'
 import { useDados } from '../dados/contexto'
 import type { Configuracoes } from '../dados/tipos'
 import { reais } from '../numeros'
@@ -70,30 +73,45 @@ export function Mais() {
   const { banco, usuario, email, sinc, sair } = useDados()
   const [tema, setTema] = useState(temaAtual())
   const [aviso, setAviso] = useState<{ erro: boolean; texto: string } | null>(null)
-  const [restaurar, setRestaurar] = useState<Backup | null>(null)
+  const [restaurar, setRestaurar] = useState<BackupCompleto | null>(null)
+  const [exato, setExato] = useState(false)
+  const [ocupado, setOcupado] = useState('')
+  const [apagar, setApagar] = useState<{ tabela: NomeTabela; id: string; nome: string } | null>(null)
+  const [erroApagar, setErroApagar] = useState('')
   const [saindo, setSaindo] = useState(false)
   const arquivo = useRef<HTMLInputElement>(null)
   const instalar = useInstalar()
-  const config = useLiveQuery(async () => ({ atual: await banco.configuracoes.get('padrao') }), [banco])
+  const config = useLiveQuery(async () => ({ atual: await banco.configuracoes.get('padrao'), backup: (await banco.controle.get('backup'))?.valor }), [banco])
   const lixo = useLiveQuery(() => lerLixeira(banco), [banco]) ?? []
 
   async function baixar() {
-    const b = await criarBackup(banco)
-    const url = URL.createObjectURL(new Blob([JSON.stringify(b, null, 2)], { type: 'application/json' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `backup-gestao-3d-${new Date().toLocaleDateString('sv-SE')}.json`
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 10_000)
-    setAviso({ erro: false, texto: 'Backup gerado. Confira na pasta de downloads.' })
+    setOcupado('Preparando o backup…')
+    setAviso(null)
+    try {
+      const b = await criarBackupCompleto(banco, c => abrirArquivo(banco, usuario, c))
+      baixarBlob(new Blob([b.zip], { type: 'application/zip' }), `backup-gestao-3d-${hoje()}.zip`)
+      await banco.controle.put({ chave: 'backup', valor: new Date().toISOString() })
+      const n = b.faltaram.length
+      setAviso(n ? { erro: true, texto: `Backup gerado, mas ${n === 1 ? 'faltou 1 arquivo' : `faltaram ${n} arquivos`}: ${b.faltaram.slice(0, 5).join(', ')}${n > 5 ? '…' : ''}. Conecte à internet e baixe de novo.` }
+        : { erro: false, texto: `Backup gerado com ${b.arquivos === 1 ? '1 arquivo' : `${b.arquivos} arquivos`}. ${android ? 'Escolha onde guardar.' : 'Confira na pasta de downloads.'}` })
+    } catch { setAviso({ erro: true, texto: 'Não foi possível gerar o backup.' }) }
+    setOcupado('')
   }
 
   async function escolher(f?: File) {
     if (!f) return
     setAviso(null)
-    try { setRestaurar(lerBackup(await f.text())) }
+    try { setExato(false); setRestaurar(lerBackupCompleto(new Uint8Array(await f.arrayBuffer()))) }
     catch (e) { setAviso({ erro: true, texto: (e as Error).message }) }
     if (arquivo.current) arquivo.current.value = ''
+  }
+
+  async function apagarDeVez() {
+    if (!apagar) return
+    const a = apagar.tabela === 'anexos' ? await banco.anexos.get(apagar.id) : undefined
+    const erro = a ? void (await apagarAnexo(banco, a)) : await apagarDadosPessoais(banco, apagar.id)
+    if (erro) setErroApagar(erro)
+    else setApagar(null)
   }
 
   return (
@@ -115,11 +133,12 @@ export function Mais() {
 
       <section className="cartao">
         <h2>Backup</h2>
-        <p className="suave">Guarde o arquivo fora deste aparelho. Ele contém os dados do seu negócio, mas ainda não inclui fotos e arquivos anexados.</p>
+        <p className="suave">Guarde o arquivo fora deste aparelho. Ele contém os dados do seu negócio e dos clientes, com fotos e arquivos.</p>
+        <p>{config?.backup ? `Último backup feito aqui: ${new Date(config.backup).toLocaleDateString('pt-BR')}.` : 'Você ainda não fez backup neste aparelho.'}</p>
         <div className="linha-botoes">
-          <button onClick={baixar}>Baixar backup</button>
+          <button onClick={baixar} disabled={!!ocupado}>{ocupado || 'Baixar backup'}</button>
           <button onClick={() => arquivo.current?.click()}>Restaurar backup</button>
-          <input ref={arquivo} type="file" accept="application/json,.json" hidden aria-label="Arquivo de backup" onChange={e => escolher(e.target.files?.[0])} />
+          <input ref={arquivo} type="file" accept=".zip,.json,application/zip,application/json" hidden aria-label="Arquivo de backup" onChange={e => escolher(e.target.files?.[0])} />
         </div>
         {aviso && <p role="status" className={`aviso${aviso.erro ? ' ruim' : ''}`}>{aviso.texto}</p>}
       </section>
@@ -129,12 +148,19 @@ export function Mais() {
         {lixo.length === 0 ? <p className="suave">A lixeira está vazia.</p> : (
           <ul className="lista">{lixo.map(i => (
             <li key={i.tabela + i.id} className="linha"><span className="cresce"><strong>{i.nome}</strong><small>{i.tipo}, excluído em {new Date(i.quando).toLocaleDateString('pt-BR')}</small></span>
+              {(i.tabela === 'clientes' || i.tabela === 'anexos') && <button className="texto perigo" onClick={() => { setErroApagar(''); setApagar(i) }}>Apagar de vez</button>}
               <button onClick={() => (i.tabela === 'producoes' ? desfazerProducao(banco, i.id, true) : restaurarDaLixeira(banco, i.tabela, i.id))}>Restaurar</button></li>
           ))}</ul>
         )}
       </section>
 
-      {instalar && <section className="cartao">
+      <section className="cartao">
+        <h2>Histórico</h2>
+        <p className="suave">Veja o que mudou em pedidos, preços, custos e taxas.</p>
+        <Link className="botao" to="/historico">Ver histórico</Link>
+      </section>
+
+      {instalar && !android && <section className="cartao">
         <h2>Instalar</h2>
         <p className="suave">Abre em janela própria, com ícone, e funciona sem internet.</p>
         <button onClick={instalar}>Instalar neste aparelho</button>
@@ -154,15 +180,24 @@ export function Mais() {
       </section>
 
       {restaurar && <Janela titulo="Restaurar este backup?" fechar={() => setRestaurar(null)}>
-        <p>Feito em {new Date(restaurar.criado_em).toLocaleString('pt-BR')}. Os registros do arquivo substituem os atuais. O que foi criado depois dele é mantido.</p>
+        <p>Feito em {new Date(restaurar.dados.criado_em).toLocaleString('pt-BR')}, com {restaurar.arquivos.size === 1 ? '1 arquivo' : `${restaurar.arquivos.size} arquivos`}. Os registros do backup substituem os atuais.</p>
+        <label className="caixa"><input type="checkbox" checked={exato} onChange={e => setExato(e.target.checked)} /> Mover para a lixeira o que foi criado depois do backup</label>
+        <p className="suave">Clientes e arquivos apagados de vez não voltam.</p>
         <div className="linha-botoes">
           <button className="principal" onClick={async () => {
-            const n = await restaurarBackup(banco, restaurar)
+            const r = await restaurarBackup(banco, restaurar, exato)
             setRestaurar(null)
-            setAviso({ erro: false, texto: `Backup restaurado: ${n} ${n === 1 ? 'registro' : 'registros'}.` })
+            setAviso({ erro: false, texto: `Backup restaurado: ${r.registros} registros${r.arquivos ? ` e ${r.arquivos} ${r.arquivos === 1 ? 'arquivo' : 'arquivos'}` : ''}.${r.lixeira ? ` ${r.lixeira} foram para a lixeira.` : ''}` })
           }}>Restaurar</button>
           <button onClick={() => setRestaurar(null)}>Cancelar</button>
         </div>
+      </Janela>}
+
+      {apagar && <Janela titulo="Apagar de vez?" fechar={() => setApagar(null)}>
+        <p><strong>{apagar.nome}</strong></p>
+        <p>{apagar.tabela === 'clientes' ? 'Os dados pessoais, as personalizações e os arquivos dos pedidos deste cliente serão apagados. Os valores continuam nas suas contas.' : 'O arquivo será apagado deste aparelho e da sua conta.'} Isso não pode ser desfeito.</p>
+        {erroApagar && <p role="alert" className="aviso ruim">{erroApagar}</p>}
+        <div className="linha-botoes"><button className="perigo" onClick={() => void apagarDeVez()}>Apagar de vez</button><button onClick={() => setApagar(null)}>Cancelar</button></div>
       </Janela>}
 
       {saindo && <Janela titulo="Sair da conta?" fechar={() => setSaindo(false)}>

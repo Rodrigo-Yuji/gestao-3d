@@ -1,3 +1,4 @@
+import { HistoricoDe } from './Historico'
 import { useRef, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -88,6 +89,7 @@ export function PedidoAberto() {
       <ProducaoDoPedido pedido={p} itens={d.itens} />
       <Pagamentos pedido={p} pagamentos={d.pagamentos} r={r} />
       <Anexos key={`a${id}`} dono={id} titulo="Arquivos do pedido" comFoto={false} />
+      <HistoricoDe key={`h${id}`} id={id} />
       {(orcamento || p.etapa === 'cancelado') && (d.pagamentos.length || d.feito.producoes.length || d.feito.prontos.length ? <p className="suave">Tem pagamentos ou impressões registradas, por isso não pode ir para a lixeira.</p>
         : <button className="texto perigo" onClick={async () => { await mandarParaLixeira(banco, 'pedidos', id); ir('/pedidos') }}>Mover para a lixeira</button>)}
 

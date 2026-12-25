@@ -195,6 +195,15 @@ export interface Despesa extends Linha {
 /** O id é o mês, como 2026-12. */
 export interface Meta extends Linha { faturamento_centavos: number | null; lucro_centavos: number | null }
 
+export interface Mudanca { campo: string; de: string | number | boolean | null; para: string | number | boolean | null }
+/** Escrito uma vez, nunca alterado. */
+export interface Historico extends Linha {
+  tabela: string; registro_id: string
+  /** O pedido, no caso de itens e pagamentos. */
+  grupo_id: string
+  acao: 'criou' | 'alterou' | 'excluiu' | 'restaurou'; rotulo: string; mudancas: Mudanca[]; em: number
+}
+
 export interface Tabelas {
   configuracoes: Configuracoes
   canais: Canal
@@ -211,6 +220,7 @@ export interface Tabelas {
   recorrencias: Recorrencia
   despesas: Despesa
   metas: Meta
+  historico: Historico
   anexos: Anexo
 }
 export type NomeTabela = keyof Tabelas
@@ -230,6 +240,7 @@ const objeto = (campos: Record<string, Regra>): Regra => v =>
   !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(campos).every(([c, r]) => r((v as Record<string, unknown>)[c]))
 const data: Regra = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)
 const cadeia = (max: number): Regra => v => typeof v === 'string' && v.length <= max
+const simples: Regra = v => v === null || ['string', 'number', 'boolean'].includes(typeof v)
 const mc = numero(0, Number.MAX_SAFE_INTEGER)
 export const urlSegura: Regra = v => typeof v === 'string' && v.length <= 2000 && /^https?:\/\//i.test(v) && URL.canParse(v)
 
@@ -301,6 +312,10 @@ export const COLUNAS: Record<NomeTabela, Record<string, Regra>> = {
     recorrencia_id: textoLivre(64), observacao: textoLivre(300),
   },
   metas: { faturamento_centavos: inteiro(), lucro_centavos: inteiro() },
+  historico: {
+    tabela: texto(40), registro_id: texto(64), grupo_id: texto(64), acao: umDe('criou', 'alterou', 'excluiu', 'restaurou'), rotulo: texto(200),
+    mudancas: lista({ campo: texto(60), de: simples, para: simples }), em: mc,
+  },
   anexos: {
     dono_id: texto(64), tipo: umDe('foto', 'arquivo', 'link'), nome: texto(160), url: vazioOu(urlSegura),
     caminho: textoLivre(64), tamanho: inteiro(), apagado: logico,

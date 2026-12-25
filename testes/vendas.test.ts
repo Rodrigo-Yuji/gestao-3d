@@ -112,7 +112,7 @@ describe('dados pessoais e envio', () => {
     await b.arquivos.put({ caminho: 'logo', blob: new Blob(['x']), enviar: 1 })
     await criar(b, 'anexos', { dono_id: item, tipo: 'arquivo', nome: 'logo-maria.png', url: null, caminho: 'logo', tamanho: 1, apagado: false })
     await sincronizar(b, s); await sincronizar(outro, s)
-    expect(s.ordem).toEqual(['configuracoes', 'canais', 'materiais', 'produtos', 'variacoes', 'clientes', 'pedidos', 'itens_pedido', 'pagamentos', 'anexos'])
+    expect(s.ordem).toEqual(['configuracoes', 'canais', 'materiais', 'produtos', 'variacoes', 'clientes', 'pedidos', 'itens_pedido', 'pagamentos', 'historico', 'anexos'])
     await outro.arquivos.put({ caminho: 'logo', blob: new Blob(['x']), enviar: 0 })
     const cliente = (await b.clientes.toArray())[0]
     expect(JSON.stringify(await exportarCliente(b, cliente))).toContain('logo-maria.png')
@@ -133,7 +133,7 @@ describe('dados pessoais e envio', () => {
     const { b, personalizar, pagar, ler } = await loja()
     await personalizar({ nome: 'Maria' }); await pagar('recebido', 500)
     const novo = new Banco(`vendas-novo-${n++}`)
-    await restaurarBackup(novo, lerBackup(JSON.stringify(await criarBackup(b))))
+    await restaurarBackup(novo, { dados: lerBackup(JSON.stringify(await criarBackup(b))), arquivos: new Map() })
     expect(resumir((await novo.pedidos.toArray())[0], await novo.itens_pedido.toArray(), await novo.pagamentos.toArray())).toEqual((await ler()).r)
   })
 })

@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import { dataBR, reais } from '../numeros'
 import { resumir } from '../pedidos'
+import { imprimir } from '../ui/android'
 import { Voltar } from '../ui/pecas'
 import { usePedido } from './Pedido'
 
@@ -11,12 +11,6 @@ export function Orcamento() {
   const d = usePedido(id)
   const p = d?.pedido
   const titulo = p && `${p.etapa === 'orcamento' ? 'Orçamento' : 'Pedido'} ${p.numero}`
-  useEffect(() => {
-    if (!titulo) return
-    const antes = document.title
-    document.title = titulo // vira o nome do PDF
-    return () => { document.title = antes }
-  }, [titulo])
   if (!d) return null
   if (!p || p.excluido_em) return <><Voltar para="/pedidos">Pedidos</Voltar><p>Este pedido não existe ou está na lixeira.</p></>
   const r = resumir(p, d.itens, [])
@@ -25,7 +19,7 @@ export function Orcamento() {
       <div className="nao-imprimir">
         <Voltar para={`/pedidos/${id}`}>{titulo}</Voltar>
         <p className="suave">Na janela que abrir, escolha “Salvar como PDF” como destino.</p>
-        <p><button className="principal" onClick={() => print()}>Imprimir ou salvar PDF</button></p>
+        <p><button className="principal" onClick={() => imprimir(titulo!)}>Imprimir ou salvar PDF</button></p>
       </div>
       <article className="cartao folha">
         <div className="titulo"><div><strong>{d.negocio?.negocio_nome}</strong><br /><small>{d.negocio?.negocio_contato}</small></div><div><h1>{titulo}</h1><small>{dataBR(p.data)}</small></div></div>

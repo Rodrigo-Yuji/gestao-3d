@@ -7,3 +7,4 @@ dist
 *.jks
 *.keystore
 backup-gestao-3d-*.json
+backup-gestao-3d-*.zip

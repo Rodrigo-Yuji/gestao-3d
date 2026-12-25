@@ -21,7 +21,7 @@ export class Servidor implements Remoto {
     if (linhas.length) this.ordem.push(t)
     for (const l of linhas as unknown as LinhaRemota[]) {
       const k = `${t}:${l.id}`, velha = this.dados.get(k)
-      if (velha && l.alterado_em < velha.alterado_em) continue
+      if (velha && (t === 'historico' || l.alterado_em < velha.alterado_em)) continue
       const nova = { ...l, sincronizado_em: new Date(this.relogio++).toISOString() }
       this.dados.set(k, nova)
       aceitas.push(nova)
