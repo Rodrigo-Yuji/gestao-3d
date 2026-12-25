@@ -1,7 +1,7 @@
 import type { Banco } from './banco'
-import { COLUNAS, TABELAS, type Linha, type NomeTabela } from './tipos'
+import { COLUNAS, PADROES, TABELAS, type Linha, type NomeTabela } from './tipos'
 
-const VERSAO = 1
+const VERSAO = 2
 type Registro = Record<string, unknown>
 export interface Backup { app: 'gestao-3d'; versao: number; criado_em: string; tabelas: Record<NomeTabela, Registro[]> }
 
@@ -24,6 +24,7 @@ export function lerBackup(texto: string): Backup {
     const linhas = b.tabelas[nome] ?? []
     if (!Array.isArray(linhas)) throw new Error(`Backup com problema em "${nome}".`)
     for (const l of linhas) {
+      if (l && typeof l === 'object') for (const [c, v] of Object.entries(PADROES[nome] ?? {})) l[c] ??= v
       const idOk = typeof l?.id === 'string' && l.id.length > 0 && l.id.length <= 64 && (nome !== 'configuracoes' || l.id === 'padrao')
       const lixoOk = l?.excluido_em === null || Number.isSafeInteger(l?.excluido_em)
       if (!idOk || !lixoOk || Object.entries(COLUNAS[nome]).some(([c, ok]) => !ok(l[c])))

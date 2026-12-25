@@ -4,11 +4,14 @@ import { registerSW } from 'virtual:pwa-register'
 import { Banco } from './dados/banco'
 import { ContextoDados, useSincronia, type Sincronia } from './dados/contexto'
 import { supabase } from './dados/supabase'
+import { Calculadora } from './telas/Calculadora'
 import { Canais } from './telas/Canais'
 import { Custos } from './telas/Custos'
 import { Entrar } from './telas/Entrar'
+import { Estoque, MaterialAberto } from './telas/Estoque'
 import { Inicio } from './telas/Inicio'
 import { Mais } from './telas/Mais'
+import { ProdutoAberto, Produtos, VariacaoAberta } from './telas/Produtos'
 import { Icone, type NomeIcone } from './ui/pecas'
 
 const CHAVE_USUARIO = 'gestao3d.usuario'
@@ -54,7 +57,11 @@ export function App() {
 
 const Carregando = ({ texto }: { texto: string }) => <main className="carregando" role="status">{texto}</main>
 
-const MENU: [string, NomeIcone, string][] = [['/', 'inicio', 'Início'], ['/custos', 'custos', 'Custos'], ['/canais', 'canais', 'Canais'], ['/mais', 'mais', 'Mais']]
+// No celular, Custos e Canais ficam dentro de Mais.
+const MENU: [string, NomeIcone, string, string?][] = [
+  ['/', 'inicio', 'Início'], ['/calculadora', 'calculadora', 'Calcular'], ['/produtos', 'produtos', 'Produtos'], ['/estoque', 'estoque', 'Estoque'],
+  ['/custos', 'custos', 'Custos', 'so-computador'], ['/canais', 'canais', 'Canais', 'so-computador'], ['/mais', 'mais', 'Mais'],
+]
 
 function Aberto({ usuario, esquecer }: { usuario: Usuario | null; esquecer: () => void }) {
   const banco = useMemo(() => new Banco(usuario?.id ?? 'local'), [usuario?.id])
@@ -94,11 +101,17 @@ function Aberto({ usuario, esquecer }: { usuario: Usuario | null; esquecer: () =
             <Estado sinc={sinc} entrarDeNovo={entrarDeNovo} />
           </header>
           <nav aria-label="Principal">
-            {MENU.map(([para, icone, nome]) => <NavLink key={para} to={para} end={para === '/'}><Icone nome={icone} />{nome}</NavLink>)}
+            {MENU.map(([para, icone, nome, classe]) => <NavLink key={para} to={para} className={classe} end={para === '/'}><Icone nome={icone} />{nome}</NavLink>)}
           </nav>
           <main className="conteudo">
             <Routes>
               <Route path="/" element={<Inicio />} />
+              <Route path="/calculadora" element={<Calculadora />} />
+              <Route path="/produtos" element={<Produtos />} />
+              <Route path="/produtos/:id" element={<ProdutoAberto />} />
+              <Route path="/variacoes/:id" element={<VariacaoAberta />} />
+              <Route path="/estoque" element={<Estoque />} />
+              <Route path="/estoque/:id" element={<MaterialAberto />} />
               <Route path="/custos" element={<Custos />} />
               <Route path="/canais" element={<Canais />} />
               <Route path="/mais" element={<Mais />} />

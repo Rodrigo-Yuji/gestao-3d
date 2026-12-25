@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from 'vitest'
 
 const ANA = '00000000-0000-0000-0000-00000000000a'
 const BIA = '00000000-0000-0000-0000-00000000000b'
-const sql = readFileSync('supabase/001_base.sql', 'utf8')
+const sql = ['001_base', '002_estoque_produtos'].map(f => readFileSync(`supabase/${f}.sql`, 'utf8')).join('\n')
 let db: PGlite
 
 async function como<T>(papel: 'authenticated' | 'anon', uid: string, comando: string) {
@@ -22,7 +22,13 @@ beforeAll(async () => {
     create role anon; create role authenticated;
     create schema auth; create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
-    grant usage on schema auth, public to anon, authenticated;
+    create schema storage;
+    create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint);
+    create table storage.objects (bucket_id text, name text, primary key (bucket_id, name));
+    alter table storage.objects enable row level security;
+    create function storage.foldername(n text) returns text[] language sql immutable as $$ select (string_to_array(n, '/'))[1:cardinality(string_to_array(n, '/')) - 1] $$;
+    grant all on storage.objects to anon, authenticated;
+    grant usage on schema storage, auth, public to anon, authenticated;
     alter default privileges in schema public grant all on tables to anon, authenticated;
     insert into auth.users values ('${ANA}'), ('${BIA}');`)
   await db.exec(sql)
@@ -54,4 +60,29 @@ it('ignora versão antiga e corrige relógio adiantado', async () => {
 it('recusa valores fora do limite', async () => {
   await expect(como('authenticated', ANA, `insert into canais (id, nome, taxa_bp, alterado_em) values ('q', 'Q', 10000, 1)`)).rejects.toThrow(/check/)
   await expect(como('authenticated', ANA, `insert into configuracoes (id, alterado_em) values ('outra', 1)`)).rejects.toThrow(/check/)
+})
+
+it('toda tabela tem RLS ligada e fechada para quem não entrou', async () => {
+  const { rows } = await db.query<{ relname: string; relrowsecurity: boolean; anon: boolean; apagar: boolean }>(`
+    select relname, relrowsecurity, has_table_privilege('anon', oid, 'select') anon, has_table_privilege('authenticated', oid, 'delete') apagar
+    from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`)
+  expect(rows.length).toBe(7)
+  for (const r of rows) expect(r).toMatchObject({ relrowsecurity: true, anon: false, apagar: false })
+})
+
+it('movimento só aponta para material do próprio usuário', async () => {
+  await como('authenticated', ANA, `insert into materiais (id, tipo, material, cor, unidade, alterado_em) values ('m1', 'filamento', 'PLA', 'Preto', 'g', 1)`)
+  const mov = (qtd: number) => `insert into movimentos (id, material_id, tipo, quantidade_mil, data, alterado_em) values ('v${qtd}', 'm1', 'compra', ${qtd}, '2026-12-25', 1) returning id`
+  expect(await como('authenticated', ANA, mov(1000))).toHaveLength(1)
+  await expect(como('authenticated', BIA, mov(1000))).rejects.toThrow(/foreign key/)
+  await expect(como('authenticated', ANA, mov(-5))).rejects.toThrow(/check/)
+  await expect(como('authenticated', ANA, `insert into materiais (id, tipo, unidade, alterado_em) values ('m2', 'insumo', 'un', 1)`)).rejects.toThrow(/check/)
+})
+
+it('anexo só aceita link http, e arquivo só na pasta do dono', async () => {
+  await expect(como('authenticated', ANA, `insert into anexos (id, dono_id, tipo, nome, url, alterado_em) values ('a', 'p', 'link', 'x', 'javascript:alert(1)', 1)`)).rejects.toThrow(/check/)
+  await como('authenticated', ANA, `insert into storage.objects values ('anexos', '${ANA}/foto')`)
+  await expect(como('authenticated', BIA, `insert into storage.objects values ('anexos', '${ANA}/outra')`)).rejects.toThrow(/row-level security/)
+  expect(await como('authenticated', BIA, 'select * from storage.objects')).toEqual([])
+  expect(await como('anon', '', 'select * from storage.objects')).toEqual([])
 })

@@ -18,3 +18,6 @@ Os arquivos em `supabase/` são executados em ordem no SQL Editor. Endereço e c
 - Se dois aparelhos editam o mesmo registro, vale a edição mais recente do registro inteiro.
 - Dinheiro é inteiro em centavos; porcentagem, em centésimos de ponto (12,5% = 1250); kWh, em centésimos de centavo.
 - Excluir manda para a lixeira. O app não tem permissão de apagar linhas no servidor.
+- O saldo do estoque é a soma dos movimentos. O custo do material segue o preço da última compra.
+- As fórmulas ficam em `src/calculo.ts`, com exemplos conferidos à mão em `testes/calculo.test.ts`.
+- Fotos e arquivos ficam no Storage, em uma pasta privada por usuário, com cópia no aparelho.

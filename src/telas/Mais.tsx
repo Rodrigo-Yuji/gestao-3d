@@ -1,13 +1,34 @@
 import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { restaurarDaLixeira } from '../dados/banco'
+import { Link } from 'react-router-dom'
+import { restaurarDaLixeira, type Banco } from '../dados/banco'
+import { nomeMaterial } from '../dados/estoque'
+import type { NomeTabela } from '../dados/tipos'
 import { criarBackup, lerBackup, restaurarBackup, type Backup } from '../dados/backup'
 import { useDados } from '../dados/contexto'
 import { useInstalar } from '../ui/instalar'
-import { Janela } from '../ui/pecas'
+import { Janela, Segmentos } from '../ui/pecas'
 import { aplicarTema, temaAtual, type Tema } from '../ui/tema'
 
 const TEMAS: [Tema, string][] = [['sistema', 'Automático'], ['claro', 'Claro'], ['escuro', 'Escuro']]
+
+async function lerLixeira(banco: Banco) {
+  const [canais, materiais, movimentos, produtos, variacoes, anexos] = await Promise.all([
+    banco.canais.toArray(), banco.materiais.toArray(), banco.movimentos.toArray(), banco.produtos.toArray(), banco.variacoes.toArray(), banco.anexos.toArray()])
+  const material = new Map(materiais.map(m => [m.id, nomeMaterial(m)]))
+  const produto = new Map(produtos.map(p => [p.id, p.nome]))
+  const itens: { tabela: NomeTabela; id: string; nome: string; tipo: string; quando: number }[] = []
+  const juntar = <T extends { id: string; excluido_em: number | null }>(tabela: NomeTabela, tipo: string, linhas: T[], nome: (l: T) => string) => {
+    for (const l of linhas) if (l.excluido_em) itens.push({ tabela, id: l.id, tipo, nome: nome(l), quando: l.excluido_em })
+  }
+  juntar('canais', 'Canal', canais, c => c.nome)
+  juntar('materiais', 'Material', materiais, nomeMaterial)
+  juntar('movimentos', 'Movimento de estoque', movimentos, m => material.get(m.material_id) ?? 'Material')
+  juntar('produtos', 'Produto', produtos, p => p.nome)
+  juntar('variacoes', 'Variação', variacoes, v => `${produto.get(v.produto_id) ?? 'Produto'} (${v.nome})`)
+  juntar('anexos', 'Anexo', anexos, a => a.nome)
+  return itens.sort((a, b) => b.quando - a.quando)
+}
 
 export function Mais() {
   const { banco, usuario, email, sinc, sair } = useDados()
@@ -17,7 +38,7 @@ export function Mais() {
   const [saindo, setSaindo] = useState(false)
   const arquivo = useRef<HTMLInputElement>(null)
   const instalar = useInstalar()
-  const lixo = useLiveQuery(async () => (await banco.canais.toArray()).filter(c => c.excluido_em), [banco]) ?? []
+  const lixo = useLiveQuery(() => lerLixeira(banco), [banco]) ?? []
 
   async function baixar() {
     const b = await criarBackup(banco)
@@ -41,18 +62,18 @@ export function Mais() {
   return (
     <>
       <h1>Mais</h1>
+      <ul className="lista cartao so-celular">
+        <li><Link to="/custos"><strong className="cresce">Custos</strong><span aria-hidden="true">›</span></Link></li>
+        <li><Link to="/canais"><strong className="cresce">Canais de venda</strong><span aria-hidden="true">›</span></Link></li>
+      </ul>
       <section className="cartao">
         <h2>Aparência</h2>
-        <div className="segmentos" role="radiogroup" aria-label="Tema">
-          {TEMAS.map(([t, nome]) => (
-            <label key={t}><input type="radio" name="tema" checked={tema === t} onChange={() => { aplicarTema(t); setTema(t) }} /><span>{nome}</span></label>
-          ))}
-        </div>
+        <Segmentos rotulo="Tema" valor={tema} mudar={t => { aplicarTema(t); setTema(t) }} opcoes={TEMAS} />
       </section>
 
       <section className="cartao">
         <h2>Backup</h2>
-        <p className="suave">Guarde o arquivo fora deste aparelho. Ele contém os dados do seu negócio.</p>
+        <p className="suave">Guarde o arquivo fora deste aparelho. Ele contém os dados do seu negócio, mas ainda não inclui fotos e arquivos anexados.</p>
         <div className="linha-botoes">
           <button onClick={baixar}>Baixar backup</button>
           <button onClick={() => arquivo.current?.click()}>Restaurar backup</button>
@@ -64,9 +85,9 @@ export function Mais() {
       <section className="cartao">
         <h2>Lixeira</h2>
         {lixo.length === 0 ? <p className="suave">A lixeira está vazia.</p> : (
-          <ul className="lista">{lixo.map(c => (
-            <li key={c.id} className="linha"><span className="cresce"><strong>{c.nome}</strong><small>Canal, excluído em {new Date(c.excluido_em!).toLocaleDateString('pt-BR')}</small></span>
-              <button onClick={() => restaurarDaLixeira(banco, 'canais', c.id)}>Restaurar</button></li>
+          <ul className="lista">{lixo.map(i => (
+            <li key={i.tabela + i.id} className="linha"><span className="cresce"><strong>{i.nome}</strong><small>{i.tipo}, excluído em {new Date(i.quando).toLocaleDateString('pt-BR')}</small></span>
+              <button onClick={() => restaurarDaLixeira(banco, i.tabela, i.id)}>Restaurar</button></li>
           ))}</ul>
         )}
       </section>

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 export function Campo({ rotulo, valor, mudar, antes, depois, ajuda, erro, tipo = 'text', numerico, ...resto }: {
   rotulo: string; valor: string; mudar: (v: string) => void; antes?: string; depois?: string
@@ -21,6 +22,37 @@ export function Campo({ rotulo, valor, mudar, antes, depois, ajuda, erro, tipo =
   )
 }
 
+export function Selecao({ rotulo, valor, mudar, opcoes, vazio, ajuda }: {
+  rotulo: string; valor: string; mudar: (v: string) => void; opcoes: [string, string][]; vazio?: string; ajuda?: string
+}) {
+  const id = useId()
+  return (
+    <div className="campo">
+      <label htmlFor={id}>{rotulo}</label>
+      <div className="entrada">
+        <select id={id} value={valor} onChange={e => mudar(e.target.value)}>
+          {vazio !== undefined && <option value="">{vazio}</option>}
+          {opcoes.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+        </select>
+      </div>
+      {ajuda && <small>{ajuda}</small>}
+    </div>
+  )
+}
+
+export function Segmentos<T extends string>({ rotulo, valor, mudar, opcoes }: { rotulo: string; valor: T; mudar: (v: T) => void; opcoes: [T, string][] }) {
+  const nome = useId()
+  return (
+    <div className="segmentos" role="radiogroup" aria-label={rotulo}>
+      {opcoes.map(([v, t]) => (
+        <label key={v}><input type="radio" name={nome} checked={valor === v} onChange={() => mudar(v)} /><span>{t}</span></label>
+      ))}
+    </div>
+  )
+}
+
+export const Voltar = ({ para, children }: { para: string; children: ReactNode }) => <Link className="voltar" to={para}>‹ {children}</Link>
+
 export function Janela({ titulo, fechar, children }: { titulo: string; fechar: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
@@ -41,6 +73,9 @@ const DESENHOS = {
   inicio: 'M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6',
   custos: 'M5 3h14v18H5zM8 7h8M8 12h2M14 12h2M8 16h2M14 16h2',
   canais: 'M4 9h16l-1.5-5h-13zM5 9v11h14V9M9 20v-6h6v6',
+  calculadora: 'M5 3h14v18H5zM8 6.5h8v3H8zM8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 17h.01M12 17h.01M15.5 17h.01',
+  produtos: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
+  estoque: 'M12 4a8 8 0 100 16 8 8 0 000-16M12 9.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5M20 12v8h-8',
   mais: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 5v4M7 15v4',
 }
 export type NomeIcone = keyof typeof DESENHOS

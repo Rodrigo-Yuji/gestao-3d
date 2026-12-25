@@ -17,7 +17,7 @@ export function Canais() {
 
   async function sugerir() {
     for (const [id, nome] of SUGERIDOS)
-      await salvar(banco, 'canais', id, { nome, taxa_bp: null, taxa_fixa_centavos: null, ativo: true })
+      await salvar(banco, 'canais', id, { nome, taxa_bp: null, taxa_fixa_centavos: null, taxa_fixa_por_unidade: false, ativo: true })
   }
 
   return (
@@ -37,7 +37,7 @@ export function Canais() {
           {canais.map(c => (
             <li key={c.id}><button onClick={() => setEditando(c)}>
               <span className="cresce"><strong>{c.nome}</strong>
-                <small>{c.taxa_bp == null || c.taxa_fixa_centavos == null ? 'Taxa não preenchida' : `${mostrarDecimal(c.taxa_bp, 2, 0)}% + ${reais(c.taxa_fixa_centavos)} por venda`}</small></span>
+                <small>{c.taxa_bp == null || c.taxa_fixa_centavos == null ? 'Taxa não preenchida' : `${mostrarDecimal(c.taxa_bp, 2, 0)}% + ${reais(c.taxa_fixa_centavos)} ${c.taxa_fixa_por_unidade ? 'por unidade' : 'por venda'}`}</small></span>
               {!c.ativo && <span className="etiqueta">Inativo</span>}
               <span aria-hidden="true">›</span>
             </button></li>
@@ -55,6 +55,7 @@ function Editar({ canal, fechar }: { canal: Canal | null; fechar: () => void }) 
   const [taxa, setTaxa] = useState(mostrarDecimal(canal?.taxa_bp, 2))
   const [fixa, setFixa] = useState(mostrarDecimal(canal?.taxa_fixa_centavos, 2))
   const [ativo, setAtivo] = useState(canal?.ativo ?? true)
+  const [porUnidade, setPorUnidade] = useState(canal?.taxa_fixa_por_unidade ?? false)
   const [erros, setErros] = useState<{ nome?: string; taxa?: string; fixa?: string }>({})
 
   async function enviar(e: FormEvent) {
@@ -66,7 +67,7 @@ function Editar({ canal, fechar }: { canal: Canal | null; fechar: () => void }) 
     if (taxa_fixa_centavos === undefined) novos.fixa = 'Digite um valor como 6,00.'
     setErros(novos)
     if (Object.keys(novos).length) return
-    await salvar(banco, 'canais', canal?.id ?? crypto.randomUUID(), { nome: nome.trim(), taxa_bp, taxa_fixa_centavos, ativo })
+    await salvar(banco, 'canais', canal?.id ?? crypto.randomUUID(), { nome: nome.trim(), taxa_bp, taxa_fixa_centavos, taxa_fixa_por_unidade: porUnidade, ativo })
     fechar()
   }
 
@@ -76,8 +77,9 @@ function Editar({ canal, fechar }: { canal: Canal | null; fechar: () => void }) 
         <Campo rotulo="Nome" valor={nome} mudar={setNome} erro={erros.nome} maxLength={60} />
         <div className="grade">
           <Campo rotulo="Taxa" depois="%" numerico valor={taxa} mudar={setTaxa} erro={erros.taxa} ajuda="Sem taxa? Digite 0." />
-          <Campo rotulo="Taxa fixa" antes="R$" numerico valor={fixa} mudar={setFixa} erro={erros.fixa} ajuda="Cobrada em cada venda." />
+          <Campo rotulo="Taxa fixa" antes="R$" numerico valor={fixa} mudar={setFixa} erro={erros.fixa} ajuda="Valor em reais, além da taxa." />
         </div>
+        <label className="caixa"><input type="checkbox" checked={porUnidade} onChange={e => setPorUnidade(e.target.checked)} /> Taxa fixa cobrada por unidade vendida</label>
         <label className="caixa"><input type="checkbox" checked={ativo} onChange={e => setAtivo(e.target.checked)} /> Canal ativo</label>
         <div className="linha-botoes">
           <button className="principal">Salvar canal</button>

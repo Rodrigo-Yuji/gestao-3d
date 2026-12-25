@@ -1,17 +1,30 @@
 import Dexie, { type Table } from 'dexie'
-import type { Canal, Configuracoes, Linha, NomeTabela, Tabelas } from './tipos'
+import { TABELAS, type Anexo, type Canal, type Configuracoes, type Linha, type Material, type Movimento, type NomeTabela, type Produto, type Tabelas, type Variacao } from './tipos'
+
+/** Conteúdo de um anexo guardado no aparelho. enviar = 1 enquanto não subiu. */
+export interface Arquivo { caminho: string; blob: Blob; enviar: 0 | 1 }
 
 export class Banco extends Dexie {
   configuracoes!: Table<Configuracoes, string>
   canais!: Table<Canal, string>
+  materiais!: Table<Material, string>
+  movimentos!: Table<Movimento, string>
+  produtos!: Table<Produto, string>
+  variacoes!: Table<Variacao, string>
+  anexos!: Table<Anexo, string>
+  arquivos!: Table<Arquivo, string>
   controle!: Table<{ chave: string; valor: string }, string>
 
   constructor(dono: string) {
     super(`gestao3d-${dono}`)
-    this.version(1).stores({
-      configuracoes: 'id, pendente',
-      canais: 'id, pendente',
-      controle: 'chave',
+    this.version(1).stores({ configuracoes: 'id, pendente', canais: 'id, pendente', controle: 'chave' })
+    this.version(2).stores({
+      materiais: 'id, pendente',
+      movimentos: 'id, pendente, material_id',
+      produtos: 'id, pendente',
+      variacoes: 'id, pendente, produto_id',
+      anexos: 'id, pendente, dono_id',
+      arquivos: 'caminho, enviar',
     })
   }
 
@@ -20,22 +33,32 @@ export class Banco extends Dexie {
   }
 }
 
-type Dados<T> = Partial<Omit<T, keyof Linha>>
+export type DadosDe<N extends NomeTabela> = Omit<Tabelas[N], keyof Linha>
 
 /** Grava no aparelho e marca para envio. Nunca depende de internet. */
-export async function salvar<N extends NomeTabela>(banco: Banco, nome: N, id: string, dados: Dados<Tabelas[N]>, excluido_em: number | null = null) {
+export async function salvar<N extends NomeTabela>(banco: Banco, nome: N, id: string, dados: Partial<DadosDe<N>>, excluido_em: number | null = null) {
   const tabela = banco.tabela(nome)
   await banco.transaction('rw', tabela, async () => {
     const antes = await tabela.get(id)
     const alterado_em = Math.max(Date.now(), (antes?.alterado_em ?? 0) + 1)
-    await tabela.put({ ...antes, ...dados, id, alterado_em, excluido_em, pendente: 1 })
+    await tabela.put({ ...antes, ...dados, id, alterado_em, excluido_em, pendente: 1 } as Linha)
   })
+}
+
+/** Registro novo: exige todas as colunas. */
+export async function criar<N extends NomeTabela>(banco: Banco, nome: N, dados: DadosDe<N>) {
+  const id = crypto.randomUUID()
+  await salvar(banco, nome, id, dados)
+  return id
 }
 
 export const mandarParaLixeira = (b: Banco, nome: NomeTabela, id: string) => salvar(b, nome, id, {}, Date.now())
 export const restaurarDaLixeira = (b: Banco, nome: NomeTabela, id: string) => salvar(b, nome, id, {}, null)
 
 export async function contarPendentes(banco: Banco) {
-  const n = await Promise.all([banco.configuracoes, banco.canais].map(t => t.where('pendente').equals(1).count()))
+  const n = await Promise.all([
+    ...TABELAS.map(t => banco.tabela(t).where('pendente').equals(1).count()),
+    banco.arquivos.where('enviar').equals(1).count(),
+  ])
   return n.reduce((a, b) => a + b, 0)
 }

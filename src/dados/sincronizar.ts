@@ -1,5 +1,5 @@
 import type { Banco } from './banco'
-import { COLUNAS, TABELAS, type Linha, type NomeTabela } from './tipos'
+import { COLUNAS, PADROES, TABELAS, type Linha, type NomeTabela } from './tipos'
 
 export type LinhaRemota = Omit<Linha, 'pendente'> & { sincronizado_em: string }
 
@@ -10,6 +10,7 @@ export interface Remoto {
   buscar(tabela: NomeTabela, ids: string[]): Promise<LinhaRemota[]>
   /** Devolve só as linhas aceitas; as recusadas por serem antigas não voltam. */
   enviar(tabela: NomeTabela, linhas: Record<string, unknown>[]): Promise<LinhaRemota[]>
+  enviarArquivo(caminho: string, conteudo: Blob): Promise<void>
 }
 
 export const TAMANHO_PAGINA = 500
@@ -25,7 +26,7 @@ function paraLocal(nome: NomeTabela, r: LinhaRemota): Linha {
 function paraRemoto(nome: NomeTabela, l: Linha) {
   const origem = l as unknown as Record<string, unknown>
   const linha: Record<string, unknown> = { id: l.id, alterado_em: l.alterado_em, excluido_em: l.excluido_em }
-  for (const c of Object.keys(COLUNAS[nome])) linha[c] = origem[c] ?? null
+  for (const c of Object.keys(COLUNAS[nome])) linha[c] = origem[c] ?? PADROES[nome]?.[c] ?? null
   return linha
 }
 
@@ -54,9 +55,8 @@ async function receber(banco: Banco, remoto: Remoto, nome: NomeTabela) {
   if (maior) await banco.controle.put({ chave, valor: new Date(maior - FOLGA_MS).toISOString() })
 }
 
-async function mandar(banco: Banco, remoto: Remoto, nome: NomeTabela) {
+async function mandar(banco: Banco, remoto: Remoto, nome: NomeTabela, pendentes: Linha[]) {
   const tabela = banco.tabela(nome)
-  const pendentes = await tabela.where('pendente').equals(1).toArray()
   for (let i = 0; i < pendentes.length; i += TAMANHO_PAGINA) {
     const lote = pendentes.slice(i, i + TAMANHO_PAGINA)
     const aceitas = await remoto.enviar(nome, lote.map(l => paraRemoto(nome, l)))
@@ -76,9 +76,14 @@ async function mandar(banco: Banco, remoto: Remoto, nome: NomeTabela) {
 }
 
 export async function sincronizar(banco: Banco, remoto: Remoto) {
-  for (const nome of TABELAS) {
-    await receber(banco, remoto, nome)
-    await mandar(banco, remoto, nome)
+  for (const nome of TABELAS) await receber(banco, remoto, nome)
+  // Foto única de tudo que falta enviar: um movimento nunca sobe antes do seu material.
+  const pendentes = await banco.transaction('r', TABELAS.map(n => banco.tabela(n)), () =>
+    Promise.all(TABELAS.map(n => banco.tabela(n).where('pendente').equals(1).toArray())))
+  for (const [i, nome] of TABELAS.entries()) await mandar(banco, remoto, nome, pendentes[i])
+  for (const { caminho, blob } of await banco.arquivos.where('enviar').equals(1).toArray()) {
+    await remoto.enviarArquivo(caminho, blob)
+    await banco.arquivos.update(caminho, { enviar: 0 })
   }
   await banco.controle.put({ chave: 'ultima', valor: new Date().toISOString() })
 }

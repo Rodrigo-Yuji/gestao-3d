@@ -1,19 +1,24 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
-import { Banco, contarPendentes, mandarParaLixeira, restaurarDaLixeira, salvar } from '../src/dados/banco'
+import { Banco, contarPendentes, criar, mandarParaLixeira, restaurarDaLixeira, salvar } from '../src/dados/banco'
 import { criarBackup, lerBackup, restaurarBackup } from '../src/dados/backup'
 import { sincronizar, TAMANHO_PAGINA, type LinhaRemota, type Remoto } from '../src/dados/sincronizar'
+import { comprar } from '../src/dados/estoque'
+import { PLA } from './exemplos'
 import { lerDecimal, mostrarDecimal } from '../src/numeros'
 
 let n = 0
 const novo = () => new Banco(`teste-${n++}`)
-const canal = (nome: string) => ({ nome, taxa_bp: null, taxa_fixa_centavos: null, ativo: true })
+const canal = (nome: string) => ({ nome, taxa_bp: null, taxa_fixa_centavos: null, taxa_fixa_por_unidade: false, ativo: true })
 
 /** Servidor em memória com as mesmas regras do SQL. */
 class Servidor implements Remoto {
   dados = new Map<string, LinhaRemota>()
   relogio = Date.now()
   aoEnviar?: () => Promise<void>
+  ordem: string[] = []
+  arquivos = new Map<string, Blob>()
+  async enviarArquivo(caminho: string, b: Blob) { this.arquivos.set(caminho, b) }
   lista = (t: string) => [...this.dados].filter(([k]) => k.startsWith(t + ':')).map(([, l]) => l)
   async baixar(t: string, desde: string | null, depois: LinhaRemota | null) {
     const chave = (l: LinhaRemota) => l.sincronizado_em + l.id
@@ -23,6 +28,7 @@ class Servidor implements Remoto {
   async buscar(t: string, ids: string[]) { return this.lista(t).filter(l => ids.includes(l.id)) }
   async enviar(t: string, linhas: Record<string, unknown>[]) {
     const aceitas: LinhaRemota[] = []
+    if (linhas.length) this.ordem.push(t)
     for (const l of linhas as unknown as LinhaRemota[]) {
       const k = `${t}:${l.id}`, velha = this.dados.get(k)
       if (velha && l.alterado_em < velha.alterado_em) continue
@@ -103,6 +109,18 @@ describe('sincronização', () => {
     expect(await contarPendentes(a)).toBe(1)
   })
 
+  it('material sobe antes do movimento, e o arquivo sobe uma vez', async () => {
+    const s = new Servidor(), a = novo()
+    const id = await criar(a, 'materiais', PLA)
+    await comprar(a, (await a.materiais.get(id))!, 2, 9990, '2026-12-25')
+    await a.arquivos.put({ caminho: 'f', blob: new Blob(['x']), enviar: 1 })
+    expect(await contarPendentes(a)).toBe(3)
+    await sincronizar(a, s)
+    expect(s.ordem).toEqual(['materiais', 'movimentos'])
+    expect([...s.arquivos.keys()]).toEqual(['f'])
+    expect(await contarPendentes(a)).toBe(0)
+  })
+
   it('lixeira e restauração chegam ao outro aparelho', async () => {
     const s = new Servidor(), a = novo(), b = novo()
     await salvar(a, 'canais', 'x', canal('Um'))
@@ -128,6 +146,11 @@ describe('backup', () => {
     expect((await a.canais.get('y'))?.nome).toBe('Novo')
     expect((await a.configuracoes.get('padrao'))?.kwh_centesimos_centavo).toBe(9512)
     expect(await contarPendentes(a)).toBe(3)
+  })
+  it('aceita backup da etapa 1, sem as colunas e tabelas novas', () => {
+    const { taxa_fixa_por_unidade: _, ...velho } = canal('X')
+    const b = lerBackup(JSON.stringify({ app: 'gestao-3d', versao: 1, criado_em: '', tabelas: { configuracoes: [], canais: [{ id: 'x', excluido_em: null, ...velho }] } }))
+    expect(b.tabelas.canais[0].taxa_fixa_por_unidade).toBe(false)
   })
   it('recusa arquivo estranho ou com valor inválido', () => {
     expect(() => lerBackup('oi')).toThrow('não é um backup')

@@ -15,5 +15,12 @@ export function mostrarDecimal(valor: number | null | undefined, casas: number, 
   return (valor / 10 ** casas).toLocaleString('pt-BR', { minimumFractionDigits: minimo, maximumFractionDigits: casas })
 }
 
+export const quantia = (mil: number, unidade: string) => `${mostrarDecimal(mil, 3, 0)} ${unidade}`
+export const porcento = (fracao: number) => fracao.toLocaleString('pt-BR', { style: 'percent', maximumFractionDigits: 1 })
+export const duracao = (min: number) => {
+  const h = Math.floor(min / 60), m = min % 60
+  return [h && `${h} h`, (m || !h) && `${m} min`].filter(Boolean).join(' ')
+}
+
 export const reais = (centavos: number) =>
-  (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  ((Math.round(centavos) || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
