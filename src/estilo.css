@@ -114,6 +114,7 @@ a { color: var(--marca); }
 textarea.entrada { display: block; padding: .6rem .8rem; resize: vertical; }
 .dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .75rem; align-items: end; }
 .linha-ficha { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0 .75rem; align-items: end; margin-bottom: .5rem; }
+.linha-ficha.com-uso { grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
 .linha-ficha > button { margin-bottom: 1.1rem; }
 .numero { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .destaque { font-size: 2.1rem; font-weight: 700; line-height: 1.2; margin-bottom: .5rem; font-variant-numeric: tabular-nums; }
@@ -142,8 +143,8 @@ td.aviso-tabela { text-align: left; white-space: normal; color: var(--suave); }
 @media (max-width: 760px) {
   nav a.so-computador { display: none; }
   nav a { font-size: .85rem; min-width: 0; }
-  .linha-ficha { grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--linha); }
-  .linha-ficha > :first-child { grid-column: 1 / -1; }
+  .linha-ficha, .linha-ficha.com-uso { grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--linha); }
+  .linha-ficha > :first-child, .com-uso > :nth-child(2) { grid-column: 1 / -1; }
   .linha-ficha > button { justify-self: start; margin-bottom: .75rem; }
 }
 

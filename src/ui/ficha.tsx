@@ -8,7 +8,7 @@ import { Campo, Selecao } from './pecas'
 /** Ficha técnica enquanto é digitada. */
 export interface Rascunho {
   ih: string; im: string; th: string; tm: string
-  itens: { material_id: string; quantidade: string; descarte: string }[]
+  itens: { material_id: string; quantidade: string; descarte: string; uso: string }[]
   componentes: { variacao_id: string; quantidade: string }[]
 }
 export const RASCUNHO_VAZIO: Rascunho = { ih: '', im: '', th: '', tm: '', itens: [], componentes: [] }
@@ -18,7 +18,7 @@ export function abrirFicha(f: Ficha): Rascunho {
   const [ih, im] = partes(f.impressao_min), [th, tm] = partes(f.trabalho_min)
   return {
     ih, im, th, tm,
-    itens: f.itens.map(i => ({ material_id: i.material_id, quantidade: mostrarDecimal(i.quantidade_mil, 3, 0), descarte: i.descarte_mil ? mostrarDecimal(i.descarte_mil, 3, 0) : '' })),
+    itens: f.itens.map(i => ({ material_id: i.material_id, quantidade: mostrarDecimal(i.quantidade_mil, 3, 0), descarte: i.descarte_mil ? mostrarDecimal(i.descarte_mil, 3, 0) : '', uso: i.uso ?? '' })),
     componentes: f.componentes.map(c => ({ variacao_id: c.variacao_id, quantidade: String(c.quantidade) })),
   }
 }
@@ -35,7 +35,7 @@ export function lerFicha(r: Rascunho): { ficha: Ficha } | { erro: string } {
     const quantidade_mil = lerDecimal(i.quantidade, 3), descarte_mil = lerDecimal(i.descarte, 3)
     if (!i.material_id) return { erro: 'Escolha o material de cada linha ou remova a linha.' }
     if (quantidade_mil == null || descarte_mil === undefined) return { erro: 'Informe a quantidade de cada material, como 12,5.' }
-    ficha.itens.push({ material_id: i.material_id, quantidade_mil, descarte_mil: descarte_mil ?? 0 })
+    ficha.itens.push({ material_id: i.material_id, quantidade_mil, descarte_mil: descarte_mil ?? 0, ...(i.uso.trim() && { uso: i.uso.trim() }) })
   }
   for (const c of r.componentes) {
     const quantidade = lerDecimal(c.quantidade, 0)
@@ -44,6 +44,18 @@ export function lerFicha(r: Rascunho): { ficha: Ficha } | { erro: string } {
     ficha.componentes.push({ variacao_id: c.variacao_id, quantidade })
   }
   return { ficha }
+}
+
+/** Gramas de filamento de cada parte da peça, com o descarte. Vazio se nenhuma linha diz para que serve. */
+export function filamentoPorParte(itens: Rascunho['itens']): { nome: string; mil: number }[] {
+  const partes = new Map<string, { nome: string; mil: number }>()
+  for (const i of itens) {
+    const nome = i.uso.trim(), chave = nome.toLocaleLowerCase('pt-BR')
+    const p = partes.get(chave) ?? { nome: nome || 'Sem indicação', mil: 0 }
+    p.mil += (lerDecimal(i.quantidade, 3) ?? 0) + (lerDecimal(i.descarte, 3) ?? 0)
+    partes.set(chave, p)
+  }
+  return [...partes.keys()].some(Boolean) ? [...partes.values()] : []
 }
 
 export function EditorFicha({ valor: r, mudar, catalogo, propria }: { valor: Rascunho; mudar: (r: Rascunho) => void; catalogo: CatalogoCompleto; propria?: string }) {
@@ -60,20 +72,26 @@ export function EditorFicha({ valor: r, mudar, catalogo, propria }: { valor: Ras
 
   const grupo = (tipo: 'filamento' | 'insumo') => {
     const primeiros = opcoes(tipo, '')
+    const partes = tipo === 'filamento' ? filamentoPorParte(r.itens.filter(i => tipoDe(i) === tipo)) : []
     return (
       <section className="cartao">
         <h2>{tipo === 'filamento' ? 'Filamento' : 'Insumos'}</h2>
         {r.itens.map((i, n) => tipoDe(i) !== tipo ? null : (
-          <div className="linha-ficha" key={n}>
+          <div className={`linha-ficha${tipo === 'filamento' ? ' com-uso' : ''}`} key={n}>
             <Selecao rotulo="Material" valor={i.material_id} mudar={v => trocar(n, { material_id: v })} opcoes={opcoes(tipo, i.material_id)} />
+            {tipo === 'filamento' && <Campo rotulo="Para quê" placeholder="Ex.: base" maxLength={40} valor={i.uso} mudar={v => trocar(n, { uso: v })} />}
             <Campo rotulo={tipo === 'filamento' ? 'Na peça' : 'Quantidade'} depois={catalogo.materiais.get(i.material_id)?.unidade} numerico valor={i.quantidade} mudar={v => trocar(n, { quantidade: v })} />
             {tipo === 'filamento' && <Campo rotulo="Descarte" depois="g" numerico valor={i.descarte} mudar={v => trocar(n, { descarte: v })} />}
             <button type="button" className="texto perigo" onClick={() => tirar(n)}>Remover</button>
           </div>
         ))}
         {tipo === 'filamento' && r.itens.some(i => tipoDe(i) === tipo) && <p className="suave">Descarte é o que se perde nas trocas de cor, na torre e na purga. O fatiador mostra esse número.</p>}
+        {partes.length > 0 && <>
+          <h3>Filamento por parte, com descarte</h3>
+          <dl className="conta">{partes.map(p => <div key={p.nome}><dt>{p.nome}</dt><dd>{quantia(p.mil, 'g')}</dd></div>)}</dl>
+        </>}
         {primeiros.length
-          ? <button type="button" onClick={() => mudar({ ...r, itens: [...r.itens, { material_id: (primeiros.find(([id]) => !r.itens.some(i => i.material_id === id)) ?? primeiros[0])[0], quantidade: '', descarte: '' }] })}>Adicionar {tipo}</button>
+          ? <button type="button" onClick={() => mudar({ ...r, itens: [...r.itens, { material_id: (primeiros.find(([id]) => !r.itens.some(i => i.material_id === id)) ?? primeiros[0])[0], quantidade: '', descarte: '', uso: '' }] })}>Adicionar {tipo}</button>
           : <p className="suave">Cadastre {tipo === 'filamento' ? 'um filamento' : 'um insumo'} no Estoque para usar aqui.</p>}
       </section>
     )

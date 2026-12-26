@@ -4,8 +4,8 @@ import { calcularCusto, contem, precoMinimo, precoSugerido, simularVenda, type T
 import { Banco, criar, salvar } from '../src/dados/banco'
 import { duplicarProduto, kitsQueUsam, lerCatalogo, usosDoMaterial } from '../src/dados/catalogo'
 import { ajustar, comprar, estoqueBaixo, retirar, somarSaldos } from '../src/dados/estoque'
-import type { Ficha } from '../src/dados/tipos'
-import { abrirFicha, lerFicha, RASCUNHO_VAZIO } from '../src/ui/ficha'
+import { COLUNAS, type Ficha } from '../src/dados/tipos'
+import { abrirFicha, filamentoPorParte, lerFicha, RASCUNHO_VAZIO } from '../src/ui/ficha'
 import { CAIXA, CONFIG, PLA } from './exemplos'
 
 let n = 0
@@ -136,8 +136,22 @@ describe('produtos', () => {
     expect(kitsQueUsam([v], cat).map(x => x.nome)).toEqual(['Kit'])
   })
   it('a ficha digitada volta igual, e linha incompleta é recusada', () => {
-    const f = { ...placa('a', 'b'), impressao_min: 200, componentes: [{ variacao_id: 'k', quantidade: 3 }] }
+    const f = { ...placa('a', 'b'), itens: placa('a', 'b').itens.map(i => ({ ...i, uso: 'base' })), impressao_min: 200, componentes: [{ variacao_id: 'k', quantidade: 3 }] }
     expect(lerFicha(abrirFicha(f))).toEqual({ ficha: f })
-    expect(lerFicha({ ...RASCUNHO_VAZIO, itens: [{ material_id: 'a', quantidade: '', descarte: '' }] })).toHaveProperty('erro')
+    expect(lerFicha({ ...RASCUNHO_VAZIO, itens: [{ material_id: 'a', quantidade: '', descarte: '', uso: '' }] })).toHaveProperty('erro')
+  })
+  it('guarda para que serve o filamento e soma por parte, sem mudar o custo', async () => {
+    const { banco, pla } = await preparar()
+    const linha = (quantidade: string, descarte: string, uso: string) => ({ material_id: pla, quantidade, descarte, uso })
+    const itens = [linha('4,441', '1,356', 'Peça 1 '), linha('0,053', '0,454', 'peça 1'), linha('5,764', '', 'Peça 2'), linha('1', '', '')]
+    const lida = lerFicha({ ...RASCUNHO_VAZIO, itens })
+    if ('erro' in lida) throw new Error(lida.erro)
+    expect(lida.ficha.itens.map(i => i.uso)).toEqual(['Peça 1', 'peça 1', 'Peça 2', undefined])
+    expect(COLUNAS.variacoes.itens(lida.ficha.itens)).toBe(true)
+    expect(COLUNAS.variacoes.itens([{ ...lida.ficha.itens[0], uso: 5 }])).toBe(false)
+    expect(filamentoPorParte(itens)).toEqual([{ nome: 'Peça 1', mil: 6304 }, { nome: 'Peça 2', mil: 5764 }, { nome: 'Sem indicação', mil: 1000 }])
+    expect(filamentoPorParte([linha('1', '', '')])).toEqual([])
+    const cat = await lerCatalogo(banco)
+    expect(calcularCusto(lida.ficha, cat).total).toBe(calcularCusto({ ...lida.ficha, itens: lida.ficha.itens.map(({ uso: _, ...i }) => i) }, cat).total)
   })
 })

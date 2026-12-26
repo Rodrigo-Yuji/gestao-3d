@@ -59,7 +59,8 @@ export interface Produto extends Linha {
   situacao: 'rascunho' | 'ativo' | 'inativo'
 }
 
-export interface ItemFicha { material_id: string; quantidade_mil: number; descarte_mil: number }
+/** `uso` diz para que parte da peça vai o filamento. Só aparece quando preenchido. */
+export interface ItemFicha { material_id: string; quantidade_mil: number; descarte_mil: number; uso?: string }
 export interface Componente { variacao_id: string; quantidade: number }
 export interface Ficha { impressao_min: number; trabalho_min: number; itens: ItemFicha[]; componentes: Componente[] }
 export interface Variacao extends Linha, Ficha {
@@ -262,7 +263,7 @@ export const COLUNAS: Record<NomeTabela, Record<string, Regra>> = {
   produtos: { nome: texto(100), categoria: textoLivre(60), descricao: textoLivre(2000), situacao: umDe('rascunho', 'ativo', 'inativo') },
   variacoes: {
     produto_id: texto(64), nome: texto(80), impressao_min: numero(), trabalho_min: numero(),
-    itens: lista({ material_id: texto(64), quantidade_mil: numero(), descarte_mil: numero() }),
+    itens: lista({ material_id: texto(64), quantidade_mil: numero(), descarte_mil: numero(), uso: v => v === undefined || cadeia(40)(v) }),
     componentes: lista({ variacao_id: texto(64), quantidade: numero(1) }),
     preco_centavos: inteiro(), ativa: logico,
   },
