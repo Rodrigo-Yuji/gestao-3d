@@ -11,6 +11,13 @@ export interface Registro {
   materiais: { material_id: string; quantidade_mil: number }[]
 }
 
+/** Um lançamento por material, mesmo que ele sirva a várias partes da peça. */
+export function juntarMateriais(l: Registro['materiais']): Registro['materiais'] {
+  const m = new Map<string, number>()
+  for (const x of l) m.set(x.material_id, (m.get(x.material_id) ?? 0) + x.quantidade_mil)
+  return [...m].map(([material_id, quantidade_mil]) => ({ material_id, quantidade_mil }))
+}
+
 export function somarProntos(l: Pronto[]) {
   const m = new Map<string, number>()
   for (const x of l) if (!x.excluido_em) m.set(x.variacao_id, (m.get(x.variacao_id) ?? 0) + x.quantidade)

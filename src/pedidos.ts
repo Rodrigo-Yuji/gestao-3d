@@ -18,7 +18,7 @@ export function copiarCusto(c: Custo): CustoCopiado {
   return {
     filamento_mc: mc(c.filamento), energia_mc: mc(c.energia), desgaste_mc: mc(c.desgaste), falhas_mc: mc(c.falhas), trabalho_mc: mc(c.trabalho), insumo_mc: mc(c.insumo),
     impressao_min: c.impressao_min, trabalho_min: c.trabalho_min,
-    materiais: [...c.filamentos, ...c.insumos].map(p => ({ material_id: p.material.id, quantidade_mil: p.quantidade_mil + p.descarte_mil })),
+    materiais: [...c.filamentos, ...c.insumos].flatMap(p => p.usos.map(u => ({ material_id: p.material.id, quantidade_mil: u.quantidade_mil, ...(u.uso && { uso: u.uso }) }))),
     faltando: c.faltando,
   }
 }

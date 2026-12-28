@@ -6,7 +6,7 @@ import { useCatalogo, nomeVariacao, usosDoMaterial } from '../dados/catalogo'
 import { useDados } from '../dados/contexto'
 import { ajustar, comprar, custoMaterial, estoqueBaixo, hoje, nomeMaterial, retirar, somarSaldos } from '../dados/estoque'
 import type { Material, TipoMovimento } from '../dados/tipos'
-import { lerDecimal, mostrarDecimal, quantia, reais } from '../numeros'
+import { dataValida, lerDecimal, mostrarDecimal, quantia, reais } from '../numeros'
 import { Campo, Janela, Segmentos, Voltar } from '../ui/pecas'
 
 type Tipo = Material['tipo']
@@ -183,7 +183,7 @@ function Movimentar({ acao, material: m, saldo, fechar }: { acao: Acao; material
     e.preventDefault()
     const q = lerDecimal(qtd, acao === 'compra' ? 0 : 3), p = lerDecimal(preco, 2), texto = motivo.trim() || null
     if (q == null || (q === 0 && acao !== 'ajuste')) return setErro(acao === 'compra' ? 'Informe quantos comprou, em número inteiro.' : 'Informe a quantidade.')
-    if (!data) return setErro('Informe a data.')
+    if (!dataValida(data)) return setErro('Informe a data.')
     if (acao === 'compra') {
       if (p == null) return setErro('Informe o preço, como 89,90.')
       if (!m.embalagem_mil) return setErro(`Edite o material e preencha quanto vem em cada ${pacote}.`)

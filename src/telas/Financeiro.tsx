@@ -9,7 +9,7 @@ import type { Meta } from '../dados/tipos'
 import { vivos } from '../dados/vendas'
 import { csv, xlsx, type Aba, type Celula } from '../exportar'
 import { anterior, AVULSO, calcular, mesDe, ranking, situacao, type Base, type Filtro, type Posicao, type Resultado } from '../financeiro'
-import { dataBR, lerDecimal, mostrarDecimal, nomeMes, porcento, reais } from '../numeros'
+import { dataBR, dataValida, lerDecimal, mostrarDecimal, nomeMes, porcento, reais } from '../numeros'
 import { nomeEtapa } from '../pedidos'
 import { baixarBlob, imprimir } from '../ui/android'
 import { LinhaConta } from '../ui/ficha'
@@ -38,6 +38,8 @@ function ResumoFinanceiro() {
   }), [banco])
   const [periodo, setPeriodo] = useState<Periodo>('mes')
   const [f, setF] = useState<Filtro>({ ...mesDe(hoje()), cliente: '', canal: '', produto: '' })
+  // O que está sendo digitado. O filtro só muda com data completa.
+  const [livre, setLivre] = useState({ de: f.de, ate: f.ate })
   const [meta, setMeta] = useState(false)
   const base = useMemo<Base | null>(() => vendas && c && d ? { ...d, vendas, produtoDe: new Map([...c.variacoes.values()].map(v => [v.id, v.produto_id])) } : null, [vendas, c, d])
   if (!base || !c || !d || !vendas) return null
@@ -47,7 +49,9 @@ function ResumoFinanceiro() {
     const h = hoje()
     const datas = p === 'mes' ? mesDe(h) : p === 'passado' ? mesDe(h, -1) : p === 'tres' ? { de: mesDe(h, -2).de, ate: mesDe(h).ate } : p === 'ano' ? { de: `${h.slice(0, 4)}-01-01`, ate: `${h.slice(0, 4)}-12-31` } : null
     if (datas) setF(a => ({ ...a, ...datas }))
+    else setLivre({ de: f.de, ate: f.ate })
   }
+  const digitar = (k: 'de' | 'ate') => (v: string) => { setLivre(a => ({ ...a, [k]: v })); if (dataValida(v)) setF(a => ({ ...a, [k]: v })) }
   const invalido = !f.de || !f.ate || f.de > f.ate, passado = invalido ? f : anterior(f)
   const r = calcular(base, f), antes = calcular(base, { ...f, ...passado }), agora = situacao(vendas, hoje())
   const unicoMes = !invalido && f.de === mesDe(f.de).de && f.ate === mesDe(f.de).ate, ym = f.de.slice(0, 7)
@@ -65,7 +69,7 @@ function ResumoFinanceiro() {
     <section className="cartao nao-imprimir">
       <div className="grade">
         <Selecao rotulo="Período" valor={periodo} mudar={p => escolher(p as Periodo)} opcoes={[['mes', 'Este mês'], ['passado', 'Mês passado'], ['tres', 'Últimos 3 meses'], ['ano', 'Este ano'], ['livre', 'Escolher datas']]} />
-        {periodo === 'livre' && <><Campo rotulo="De" tipo="date" valor={f.de} mudar={de => setF({ ...f, de })} /><Campo rotulo="Até" tipo="date" valor={f.ate} mudar={ate => setF({ ...f, ate })} erro={invalido ? 'O fim precisa vir depois do início.' : undefined} /></>}
+        {periodo === 'livre' && <><Campo rotulo="De" tipo="date" valor={livre.de} mudar={digitar('de')} /><Campo rotulo="Até" tipo="date" valor={livre.ate} mudar={digitar('ate')} erro={invalido ? 'O fim precisa vir depois do início.' : undefined} /></>}
         <Selecao rotulo="Produto" vazio="Todos" valor={f.produto} mudar={produto => setF({ ...f, produto })} opcoes={[...emOrdem(vivos([...c.produtos.values()]).map(p => [p.id, p.nome])), [AVULSO, 'Itens avulsos']]} />
         <Selecao rotulo="Cliente" vazio="Todos" valor={f.cliente} mudar={cliente => setF({ ...f, cliente })} opcoes={emOrdem(d.clientes.map(x => [x.id, x.nome]))} />
         <Selecao rotulo="Canal" vazio="Todos" valor={f.canal} mudar={canal => setF({ ...f, canal })} opcoes={canais} />

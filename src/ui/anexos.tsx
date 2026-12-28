@@ -38,13 +38,18 @@ async function reduzir(f: File): Promise<Blob> {
   return new Promise((ok, falha) => tela.toBlob(b => (b ? ok(b) : falha(new Error('Imagem inválida'))), 'image/jpeg', 0.85))
 }
 
-export function Anexos({ dono, titulo = 'Foto e arquivos', comFoto = true, aoMudar }: { dono: string; titulo?: string; comFoto?: boolean; aoMudar?: () => void }) {
+/** `juntos` são outros donos mostrados na mesma lista, com o nome de cada um. O que for anexado aqui fica com `dono`. */
+export function Anexos({ dono, titulo = 'Foto e arquivos', comFoto = true, juntos = [], aoMudar }: {
+  dono: string; titulo?: string; comFoto?: boolean; juntos?: [string, string][]; aoMudar?: (dono: string) => void
+}) {
+  const donos = [...new Set([dono, ...juntos.map(j => j[0])])]
   const { banco, usuario } = useDados()
   const [erro, setErro] = useState('')
   const [link, setLink] = useState<{ nome: string; url: string } | null>(null)
   const foto = useRef<HTMLInputElement>(null), arquivo = useRef<HTMLInputElement>(null)
-  const anexos = useLiveQuery(async () => (await banco.anexos.where('dono_id').equals(dono).toArray()).filter(a => !a.excluido_em), [banco, dono]) ?? []
-  const atual = anexos.find(a => a.tipo === 'foto')
+  const anexos = useLiveQuery(async () => (await banco.anexos.where('dono_id').anyOf(donos).toArray()).filter(a => !a.excluido_em), [banco, donos.join()]) ?? []
+  const atual = anexos.find(a => a.tipo === 'foto' && a.dono_id === dono)
+  const nomeDono = (a: Anexo) => juntos.find(j => j[0] === a.dono_id)?.[1]
 
   async function guardar(tipo: 'foto' | 'arquivo', f?: File) {
     setErro('')
@@ -58,7 +63,7 @@ export function Anexos({ dono, titulo = 'Foto e arquivos', comFoto = true, aoMud
         await banco.arquivos.put({ caminho, blob, enviar: 1 })
         await criar(banco, 'anexos', { dono_id: dono, tipo, nome: f.name.slice(-160), url: null, caminho, tamanho: blob.size, apagado: false })
       })
-      aoMudar?.()
+      aoMudar?.(dono)
     } catch { setErro(tipo === 'foto' ? 'Não foi possível abrir esta imagem. Use JPG, PNG ou WebP.' : 'Não foi possível guardar o arquivo.') }
   }
 
@@ -75,7 +80,7 @@ export function Anexos({ dono, titulo = 'Foto e arquivos', comFoto = true, aoMud
     const url = link.url.trim()
     if (!urlSegura(url)) return setErro('O link precisa começar com https://')
     await criar(banco, 'anexos', { dono_id: dono, tipo: 'link', nome: link.nome.trim() || new URL(url).hostname, url, caminho: null, tamanho: null, apagado: false })
-    aoMudar?.()
+    aoMudar?.(dono)
     setLink(null)
     setErro('')
   }
@@ -86,9 +91,9 @@ export function Anexos({ dono, titulo = 'Foto e arquivos', comFoto = true, aoMud
       {atual?.caminho && <Foto key={atual.caminho} caminho={atual.caminho} alt="Foto do produto" className="foto-grande" />}
       <ul className="lista">{anexos.filter(a => a.tipo !== 'foto').map(a => (
         <li key={a.id} className="linha">
-          <span className="cresce"><strong>{a.nome}</strong><small>{a.tipo === 'link' ? a.url : `${((a.tamanho ?? 0) / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} KB`}</small></span>
+          <span className="cresce"><strong>{a.nome}</strong><small>{a.tipo === 'link' ? a.url : `${((a.tamanho ?? 0) / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} KB`}{nomeDono(a) && `, ${nomeDono(a)}`}</small></span>
           {a.tipo === 'link' ? urlSegura(a.url) && <a className="botao" href={a.url!} target="_blank" rel="noopener noreferrer">Abrir</a> : <button type="button" onClick={() => baixar(a)}>Baixar</button>}
-          <button type="button" className="texto perigo" onClick={async () => { await mandarParaLixeira(banco, 'anexos', a.id); aoMudar?.() }}>Remover</button>
+          <button type="button" className="texto perigo" onClick={async () => { await mandarParaLixeira(banco, 'anexos', a.id); aoMudar?.(a.dono_id) }}>Remover</button>
         </li>
       ))}</ul>
       {link && <form onSubmit={guardarLink} noValidate>

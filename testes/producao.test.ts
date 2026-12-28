@@ -1,10 +1,14 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
-import { Banco } from '../src/dados/banco'
+import { calcularCusto } from '../src/calculo'
+import { Banco, salvar } from '../src/dados/banco'
+import { lerCatalogo } from '../src/dados/catalogo'
 import { somarSaldos } from '../src/dados/estoque'
-import { ajustarProntos, desfazerProducao, necessidades, registrarProducao, somarProntos, usarProntos, type Registro } from '../src/dados/producao'
+import { ajustarProntos, desfazerProducao, juntarMateriais, necessidades, registrarProducao, somarProntos, usarProntos, type Registro } from '../src/dados/producao'
 import { sincronizar } from '../src/dados/sincronizar'
+import { COLUNAS, type ItemPedido } from '../src/dados/tipos'
 import { mudarEtapa } from '../src/dados/vendas'
+import { copiarCusto } from '../src/pedidos'
 import { loja } from './loja'
 import { Servidor } from './servidor'
 
@@ -25,6 +29,17 @@ async function fabrica(aceitar = true) {
 }
 
 describe('produção', () => {
+  it('mostra o filamento por parte e lança um movimento só por material', async () => {
+    const { b, variacao, material_id } = await loja()
+    const parte = (quantidade_mil: number, descarte_mil: number, uso?: string) => ({ material_id, quantidade_mil, descarte_mil, ...(uso && { uso }) })
+    await salvar(b, 'variacoes', variacao, { itens: [parte(40_000, 1000, 'Base'), parte(5000, 500, 'Logo'), parte(2000, 0, 'base'), parte(1000, 0)] })
+    const c = await lerCatalogo(b), custo = calcularCusto(c.variacoes.get(variacao)!, c), copia = copiarCusto(custo)
+    expect(custo.filamentos).toHaveLength(1)
+    expect(copia.materiais).toEqual([{ material_id, quantidade_mil: 43_000, uso: 'Base' }, { material_id, quantidade_mil: 5500, uso: 'Logo' }, { material_id, quantidade_mil: 1000 }])
+    expect(COLUNAS.itens_pedido.custo(copia)).toBe(true)
+    expect(juntarMateriais(copia.materiais)).toEqual([{ material_id, quantidade_mil: 49_500 }])
+    expect(necessidades([{ item: { custo: copia } as ItemPedido, falta: 2 }], new Map())).toEqual([{ material_id, precisa: 99_000, tem: 0 }])
+  })
   it('baixa o estoque e acompanha a etapa', async () => {
     const f = await fabrica()
     expect(await f.imprimir()).toBe('')

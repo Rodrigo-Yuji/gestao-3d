@@ -58,13 +58,16 @@ nav a.active { color: var(--marca); }
 .campo small { display: block; margin-top: .3rem; line-height: 1.35; }
 .entrada { display: flex; align-items: center; min-height: 50px; border: 1px solid var(--suave); border-radius: 8px; background: var(--fundo); padding-inline: .8rem; gap: .5rem; color: var(--suave); }
 .entrada:focus-within { outline: 3px solid var(--marca); outline-offset: 1px; }
+.entrada { position: relative; }
+.entrada > .calendario { flex: none; display: grid; place-items: center; min-height: 48px; width: 44px; margin-right: -.6rem; padding: 0; border: 0; background: none; color: var(--suave); }
+.entrada > .data-nativa { position: absolute; inset: auto 0 0 auto; flex: none; width: 1px; height: 1px; padding: 0; opacity: 0; pointer-events: none; }
 .entrada.com-erro { border-color: var(--erro); }
 .entrada input { flex: 1; min-width: 0; width: 100%; font: inherit; color: var(--texto); background: none; border: 0; outline: 0; padding: .6rem 0; font-variant-numeric: tabular-nums; }
 .caixa { display: flex; align-items: center; gap: .6rem; min-height: 48px; margin-bottom: 1rem; }
 .caixa input { width: 24px; height: 24px; accent-color: var(--marca); }
 .resultado { margin: 0; padding-top: 1rem; border-top: 1px solid var(--linha); }
 .barra-salvar { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
-.barra-salvar, .linha-botoes:has(+ .cartao, + .suave) { margin-bottom: 1.25rem; }
+.barra-salvar, .linha-botoes:has(+ .cartao, + .suave, + [hidden] + .campo) { margin-bottom: 1.25rem; }
 .cartao .barra-salvar:last-child { margin-bottom: 0; }
 
 .lista { list-style: none; margin-top: 0; padding: 0; }

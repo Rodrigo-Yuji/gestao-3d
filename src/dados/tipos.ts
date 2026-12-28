@@ -127,7 +127,8 @@ export interface Pedido extends Linha {
 export interface CustoCopiado {
   filamento_mc: number; energia_mc: number; desgaste_mc: number; falhas_mc: number; trabalho_mc: number; insumo_mc: number
   impressao_min: number; trabalho_min: number
-  materiais: { material_id: string; quantidade_mil: number }[]
+  /** O mesmo material aparece uma vez para cada parte da peça. */
+  materiais: { material_id: string; quantidade_mil: number; uso?: string }[]
   faltando: string[]
 }
 export type TipoChave = 'cpf' | 'cnpj' | 'celular' | 'email' | 'aleatoria'
@@ -241,6 +242,7 @@ const objeto = (campos: Record<string, Regra>): Regra => v =>
   !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(campos).every(([c, r]) => r((v as Record<string, unknown>)[c]))
 const data: Regra = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)
 const cadeia = (max: number): Regra => v => typeof v === 'string' && v.length <= max
+const usoOpcional: Regra = v => v === undefined || cadeia(40)(v)
 const simples: Regra = v => v === null || ['string', 'number', 'boolean'].includes(typeof v)
 const mc = numero(0, Number.MAX_SAFE_INTEGER)
 export const urlSegura: Regra = v => typeof v === 'string' && v.length <= 2000 && /^https?:\/\//i.test(v) && URL.canParse(v)
@@ -263,7 +265,7 @@ export const COLUNAS: Record<NomeTabela, Record<string, Regra>> = {
   produtos: { nome: texto(100), categoria: textoLivre(60), descricao: textoLivre(2000), situacao: umDe('rascunho', 'ativo', 'inativo') },
   variacoes: {
     produto_id: texto(64), nome: texto(80), impressao_min: numero(), trabalho_min: numero(),
-    itens: lista({ material_id: texto(64), quantidade_mil: numero(), descarte_mil: numero(), uso: v => v === undefined || cadeia(40)(v) }),
+    itens: lista({ material_id: texto(64), quantidade_mil: numero(), descarte_mil: numero(), uso: usoOpcional }),
     componentes: lista({ variacao_id: texto(64), quantidade: numero(1) }),
     preco_centavos: inteiro(), ativa: logico,
   },
@@ -284,7 +286,7 @@ export const COLUNAS: Record<NomeTabela, Record<string, Regra>> = {
     pedido_id: texto(64), variacao_id: textoLivre(64), descricao: texto(200), quantidade: numero(1, 100_000), preco_centavos: numero(),
     custo: objeto({
       filamento_mc: mc, energia_mc: mc, desgaste_mc: mc, falhas_mc: mc, trabalho_mc: mc, insumo_mc: mc, impressao_min: numero(), trabalho_min: numero(),
-      materiais: lista({ material_id: texto(64), quantidade_mil: numero() }), faltando: v => Array.isArray(v) && v.every(cadeia(300)),
+      materiais: lista({ material_id: texto(64), quantidade_mil: numero(), uso: usoOpcional }), faltando: v => Array.isArray(v) && v.every(cadeia(300)),
     }),
     personalizacao: vazioOu(objeto({
       cor_placa: cadeia(40), cor_relevo: cadeia(40), cor_suporte: cadeia(40), nome: cadeia(100), tipo_chave: umDe('', 'cpf', 'cnpj', 'celular', 'email', 'aleatoria'),

@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { mandarParaLixeira, salvar } from '../dados/banco'
 import { useDados } from '../dados/contexto'
 import type { ItemPedido, Personalizacao, TipoChave } from '../dados/tipos'
-import { REFAZER_CHECKLIST, salvarItem } from '../dados/vendas'
+import { itensDe, REFAZER_CHECKLIST, salvarItem } from '../dados/vendas'
 import { lerDecimal, mostrarDecimal, reais } from '../numeros'
 import { custoAvulso, custoUnitario, lerPix, normalizarChave, PERSONALIZACAO_VAZIA } from '../pedidos'
 import { Anexos } from '../ui/anexos'
@@ -18,14 +18,15 @@ export function ItemAberto() {
   const r = useLiveQuery(async () => {
     const item = await banco.itens_pedido.get(id)
     const cores = [...new Set((await banco.materiais.toArray()).filter(m => !m.excluido_em && m.tipo === 'filamento').map(m => m.cor!))].sort()
-    return { item, numero: item && (await banco.pedidos.get(item.pedido_id))?.numero, cores, usado: (await banco.producoes.toArray()).some(x => x.item_id === id && !x.excluido_em) || (await banco.prontos.toArray()).some(x => x.item_id === id && !x.excluido_em) }
+    const juntos = item ? [[item.pedido_id, ''], ...(await itensDe(banco, item.pedido_id)).map(x => [x.id, x.descricao])] as [string, string][] : []
+    return { item, juntos, numero: item && (await banco.pedidos.get(item.pedido_id))?.numero, cores, usado: (await banco.producoes.toArray()).some(x => x.item_id === id && !x.excluido_em) || (await banco.prontos.toArray()).some(x => x.item_id === id && !x.excluido_em) }
   }, [banco, id])
   if (!r) return null
   if (!r.item || r.item.excluido_em) return <><Voltar para="/pedidos">Pedidos</Voltar><p>Este item não existe ou está na lixeira.</p></>
-  return <EditarItem key={id} item={r.item} numero={r.numero ?? 0} cores={r.cores} usado={r.usado} />
+  return <EditarItem key={id} item={r.item} numero={r.numero ?? 0} cores={r.cores} juntos={r.juntos} usado={r.usado} />
 }
 
-function EditarItem({ item: i, numero, cores, usado }: { item: ItemPedido; numero: number; cores: string[]; usado: boolean }) {
+function EditarItem({ item: i, numero, cores, juntos, usado }: { item: ItemPedido; numero: number; cores: string[]; juntos: [string, string][]; usado: boolean }) {
   const { banco } = useDados()
   const ir = useNavigate()
   const avulso = !i.variacao_id
@@ -99,7 +100,7 @@ function EditarItem({ item: i, numero, cores, usado }: { item: ItemPedido; numer
         </section>
         <div className="barra-salvar"><button className="principal">Salvar item</button><button type="button" onClick={() => ir(voltar)}>Voltar ao pedido</button><span role="status" className={aviso?.erro ? 'texto-erro' : ''}>{aviso?.texto}</span></div>
       </form>
-      <Anexos dono={i.id} titulo="Logo e arquivos do item" comFoto={false} aoMudar={() => void salvar(banco, 'pedidos', i.pedido_id, REFAZER_CHECKLIST)} />
+      <Anexos dono={i.id} titulo="Arquivos do pedido" comFoto={false} juntos={juntos} aoMudar={dono => { if (dono !== i.pedido_id) void salvar(banco, 'pedidos', i.pedido_id, REFAZER_CHECKLIST) }} />
       {usado ? <p className="suave">Tem impressões registradas. Desfaça-as no pedido antes de remover este item.</p>
         : <button className="texto perigo" onClick={async () => { await mandarParaLixeira(banco, 'itens_pedido', i.id); ir(voltar) }}>Remover do pedido</button>}
     </>

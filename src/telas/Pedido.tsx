@@ -7,8 +7,8 @@ import { nomeVariacao, useCatalogo, variacoesVivas } from '../dados/catalogo'
 import { useDados } from '../dados/contexto'
 import { hoje } from '../dados/estoque'
 import type { Anexo, Canal, Cliente, Etapa, ItemPedido, Pagamento, Pedido } from '../dados/tipos'
-import { adicionarProduto, atualizarCustos, copiarCanal, feitoDe, itensDe, mudarEtapa, pagamentosDe, vivos } from '../dados/vendas'
-import { dataBR, lerDecimal, mostrarDecimal, porcento, reais } from '../numeros'
+import { adicionarProduto, atualizarCustos, copiarCanal, feitoDe, itensDe, mudarEtapa, pagamentosDe, REFAZER_CHECKLIST, vivos } from '../dados/vendas'
+import { dataBR, dataValida, lerDecimal, mostrarDecimal, porcento, reais } from '../numeros'
 import { atrasado, custoAvulso, ETAPAS, exigencias, linkWhatsApp, nomeEtapa, pendencias, proximaEtapa, resumir, textoOrcamento, type Resumo } from '../pedidos'
 import { Anexos, Foto } from '../ui/anexos'
 import { LinhaConta } from '../ui/ficha'
@@ -88,7 +88,7 @@ export function PedidoAberto() {
       <Checklist pedido={p} itens={d.itens} anexos={d.anexos} />
       <ProducaoDoPedido pedido={p} itens={d.itens} />
       <Pagamentos pedido={p} pagamentos={d.pagamentos} r={r} />
-      <Anexos key={`a${id}`} dono={id} titulo="Arquivos do pedido" comFoto={false} />
+      <Anexos key={`a${id}`} dono={id} titulo="Arquivos do pedido" comFoto={false} juntos={d.itens.map(i => [i.id, i.descricao])} aoMudar={dono => { if (dono !== id) void salvar(banco, 'pedidos', id, REFAZER_CHECKLIST) }} />
       <HistoricoDe key={`h${id}`} id={id} />
       {(orcamento || p.etapa === 'cancelado') && (d.pagamentos.length || d.feito.producoes.length || d.feito.prontos.length ? <p className="suave">Tem pagamentos ou impressões registradas, por isso não pode ir para a lixeira.</p>
         : <button className="texto perigo" onClick={async () => { await mandarParaLixeira(banco, 'pedidos', id); ir('/pedidos') }}>Mover para a lixeira</button>)}
@@ -168,6 +168,7 @@ function Condicoes({ pedido: p, clientes, cliente, canais, subtotal }: { pedido:
     const pct = t.descontoEm === '%', desconto = lerDecimal(t.desconto, 2), frete = lerDecimal(t.frete, 2), custoFrete = lerDecimal(t.custoFrete, 2)
     if (desconto === undefined || (pct ? (desconto ?? 0) > 10_000 : (desconto ?? 0) > subtotal)) return falha(pct ? 'O desconto precisa ser um número até 100, como 10.' : 'O desconto não pode passar do valor dos itens.')
     if (frete === undefined || custoFrete === undefined) return falha('Digite o frete como 15,00.')
+    if ([t.prazo, t.validade].some(x => x && !dataValida(x))) return falha('Complete a data do prazo e da validade ou deixe vazio.')
     const canal = canais.find(c => c.id === t.canal)
     await salvar(banco, 'pedidos', p.id, {
       cliente_id: t.cliente || null, ...(t.canal === (p.canal_id ?? '') ? {} : copiarCanal(canal)),
@@ -233,6 +234,7 @@ function Valores({ pedido: p, r, atualizar }: { pedido: Pedido; r: Resumo; atual
 function Checklist({ pedido: p, itens, anexos }: { pedido: Pedido; itens: ItemPedido[]; anexos: Anexo[] }) {
   const { banco } = useDados()
   const [erro, setErro] = useState('')
+  const [aprovada, setAprovada] = useState<string | null>(null)
   const entrada = useRef<HTMLInputElement>(null)
   const e = exigencias(itens)
   const previa = anexos.find(a => a.id === p.previa_anexo_id)
@@ -263,7 +265,11 @@ function Checklist({ pedido: p, itens, anexos }: { pedido: Pedido; itens: ItemPe
       {erro && <p role="alert" className="aviso ruim">{erro}</p>}
       <div className="linha-botoes"><button onClick={() => entrada.current?.click()}>{previa ? 'Trocar prévia' : 'Anexar prévia'}</button></div>
       <input ref={entrada} hidden type="file" accept="image/*,application/pdf" aria-label="Prévia" onChange={x => { void anexar(x.target.files?.[0]); x.target.value = '' }} />
-      {previa && <Campo rotulo="Data da aprovação" tipo="date" valor={p.previa_aprovada_em ?? ''} mudar={v => void salvar(banco, 'pedidos', p.id, { previa_aprovada_em: v || null })} />}
+      {previa && <Campo rotulo="Data da aprovação" tipo="date" valor={aprovada ?? p.previa_aprovada_em ?? ''} mudar={v => {
+        // Só grava data completa; o que está pela metade fica na tela.
+        setAprovada(v && !dataValida(v) ? v : null)
+        if (!v || dataValida(v)) void salvar(banco, 'pedidos', p.id, { previa_aprovada_em: v || null })
+      }} />}
     </section>
   )
 }
@@ -296,7 +302,7 @@ function Pagamentos({ pedido: p, pagamentos, r }: { pedido: Pedido; pagamentos: 
         const valor = lerDecimal(n.valor, 2)
         if (!valor) return setErro('Informe o valor, como 50,00.')
         if (n.tipo === 'devolvido' && valor > r.recebido) return setErro(`A devolução não pode passar de ${reais(r.recebido)}.`)
-        if (!n.data) return setErro('Informe a data.')
+        if (!dataValida(n.data)) return setErro('Informe a data.')
         await criar(banco, 'pagamentos', { pedido_id: p.id, tipo: n.tipo, valor_centavos: valor, forma: n.forma, data: n.data, observacao: n.observacao.trim() || null })
         setN(null)
       }}>

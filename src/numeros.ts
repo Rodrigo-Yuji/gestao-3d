@@ -24,6 +24,33 @@ export const duracao = (min: number) => {
 
 export const dataBR = (iso: string) => iso.split('-').reverse().join('/')
 
+/** Data que existe no calendário, em 2000 a 2099, no formato 2026-12-25. */
+export function dataValida(iso: string): boolean {
+  const [, a, m, d] = /^(20\d\d)-(\d\d)-(\d\d)$/.exec(iso)?.map(Number) ?? []
+  return !!a && m >= 1 && m <= 12 && d >= 1 && d <= new Date(a, m, 0).getDate()
+}
+
+/**
+ * Campo de data: só números, e as barras entram sozinhas. Devolve 2026-12-25 quando a data está
+ * completa e existe; senão, o texto digitado até aqui. `cursor` é a posição depois da tecla.
+ */
+export function digitarData(texto: string, antes: string, cursor = texto.length): { valor: string; cursor: number } {
+  const iso = /^\s*(\d{4})-(\d\d)-(\d\d)\s*$/.exec(texto)
+  let t = iso ? `${iso[3]}/${iso[2]}/${iso[1]}` : texto, c = iso ? 10 : cursor
+  // "5/" vira "05/", para quem digita ou cola sem o zero.
+  const cheio = t.replace(/(^|\/)(\d)(?=\/)/g, '$10$2')
+  c += cheio.length - t.length
+  t = cheio
+  const inicio = t.slice(0, c).replace(/\D/g, '').slice(0, 8)
+  let resto = t.slice(c).replace(/\D/g, '')
+  // Campo já cheio: digitar troca os números seguintes, em vez de empurrá-los.
+  if (antes.replace(/\D/g, '').length === 8) resto = resto.slice(Math.max(0, inicio.length + resto.length - 8))
+  const n = (inicio + resto).slice(0, 8)
+  const comBarras = [n.slice(0, 2), n.slice(2, 4), n.slice(4)].filter(Boolean).join('/')
+  const pronta = `${n.slice(4)}-${n.slice(2, 4)}-${n.slice(0, 2)}`
+  return { valor: dataValida(pronta) ? pronta : comBarras, cursor: inicio.length + (inicio.length > 4 ? 2 : inicio.length > 2 ? 1 : 0) }
+}
+
 export const reais = (centavos: number) =>
   ((Math.round(centavos) || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 

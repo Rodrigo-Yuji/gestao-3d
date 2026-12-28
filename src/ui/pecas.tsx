@@ -1,12 +1,54 @@
-import { useEffect, useId, useRef, type ClipboardEvent, type ReactNode, type SyntheticEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { digitarDinheiro, lerDecimal, mostrarDecimal } from '../numeros'
+import { dataBR, dataValida, digitarData, digitarDinheiro, lerDecimal, mostrarDecimal } from '../numeros'
 
-export function Campo({ rotulo, valor, mudar, antes, depois, ajuda, erro, tipo = 'text', numerico, ...resto }: {
+interface PropsCampo {
   rotulo: string; valor: string; mudar: (v: string) => void; antes?: string; depois?: string
   ajuda?: string; erro?: string; tipo?: string; numerico?: boolean
   autoComplete?: string; required?: boolean; minLength?: number; maxLength?: number; placeholder?: string; list?: string
-}) {
+}
+
+export const Campo = (p: PropsCampo) => (p.tipo === 'date' ? <CampoData {...p} /> : <CampoTexto {...p} />)
+
+/**
+ * Data digitada como 25122026 ou escolhida no calendário. O campo nativo troca o valor no meio da digitação.
+ * Enquanto a data está incompleta, `mudar` recebe o texto: confira com `dataValida` antes de gravar.
+ */
+function CampoData({ rotulo, valor, mudar, ajuda, erro }: PropsCampo) {
+  const id = useId()
+  const entrada = useRef<HTMLInputElement>(null), calendario = useRef<HTMLInputElement>(null)
+  const posicao = useRef<number | null>(null), chegou = useRef(false)
+  const [saiu, setSaiu] = useState(false)
+  const valida = dataValida(valor), mostrado = /^\d{4}-\d\d-\d\d$/.test(valor) ? dataBR(valor) : valor
+  const problema = erro || (valor && !valida && (saiu || mostrado.length === 10) ? 'Digite uma data que existe, como 25/12/2026.' : '')
+  useLayoutEffect(() => {
+    if (posicao.current != null) entrada.current?.setSelectionRange(posicao.current, posicao.current)
+    posicao.current = null
+  })
+  return (
+    <div className="campo">
+      <label htmlFor={id}>{rotulo}</label>
+      <div className={`entrada${problema ? ' com-erro' : ''}`}>
+        <input ref={entrada} id={id} type="text" inputMode="numeric" autoComplete="off" placeholder="dd/mm/aaaa" value={mostrado} aria-invalid={!!problema} aria-describedby={problema || ajuda ? `${id}-d` : undefined}
+          onFocus={() => { chegou.current = true; setSaiu(false) }} onBlur={() => setSaiu(true)}
+          // O primeiro toque seleciona tudo, para digitar por cima.
+          onClick={e => { if (chegou.current) e.currentTarget.select(); chegou.current = false }}
+          onKeyDown={() => { chegou.current = false }}
+          onChange={e => {
+            const r = digitarData(e.target.value, mostrado, e.target.selectionStart ?? undefined)
+            posicao.current = r.cursor
+            setSaiu(false)
+            mudar(r.valor)
+          }} />
+        <button type="button" className="calendario" aria-label={`Abrir calendário: ${rotulo}`} onClick={() => { try { calendario.current?.showPicker() } catch { entrada.current?.focus() } }}><Icone nome="calendario" /></button>
+        <input ref={calendario} className="data-nativa" type="date" tabIndex={-1} aria-hidden="true" min="2000-01-01" max="2099-12-31" value={valida ? valor : ''} onChange={e => mudar(e.target.value)} />
+      </div>
+      {(problema || ajuda) && <small id={`${id}-d`} className={problema ? 'erro' : ''}>{problema || ajuda}</small>}
+    </div>
+  )
+}
+
+function CampoTexto({ rotulo, valor, mudar, antes, depois, ajuda, erro, tipo = 'text', numerico, ...resto }: PropsCampo) {
   const id = useId()
   const dinheiro = numerico && antes === 'R$'
   const soDinheiro = dinheiro && {
@@ -96,6 +138,7 @@ export function Janela({ titulo, fechar, children }: { titulo: string; fechar: (
 }
 
 const DESENHOS = {
+  calendario: 'M4 5.5h16V20H4zM4 10h16M8 3v4M16 3v4',
   financeiro: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
   producao: 'M4 4h16v16H4zM8 8h8M12 8v4M10 12h4l-2 2.5zM7 17h10',
   pedidos: 'M6 4h12v17H6zM9 2.5h6v3H9zM9 10h6M9 13.5h6M9 17h4',

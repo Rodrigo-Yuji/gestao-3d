@@ -6,10 +6,10 @@ import { calcularCusto } from '../calculo'
 import { nomeVariacao, useCatalogo, variacoesVivas, type CatalogoCompleto } from '../dados/catalogo'
 import { useDados } from '../dados/contexto'
 import { hoje, nomeMaterial, somarSaldos } from '../dados/estoque'
-import { ajustarProntos, desfazerProducao, necessidades, registrarProducao, somarProntos, usarProntos, type Alvo } from '../dados/producao'
+import { ajustarProntos, desfazerProducao, juntarMateriais, necessidades, registrarProducao, somarProntos, usarProntos, type Alvo } from '../dados/producao'
 import type { CustoCopiado, ItemPedido, Pedido, Producao } from '../dados/tipos'
 import { vivos } from '../dados/vendas'
-import { dataBR, duracao, lerDecimal, mostrarDecimal, quantia, reais } from '../numeros'
+import { dataBR, dataValida, duracao, lerDecimal, mostrarDecimal, quantia, reais } from '../numeros'
 import { atrasado, copiarCusto, nomeEtapa, pecasFaltando, pecasFeitas, pendencias, type Feito } from '../pedidos'
 import { Campo, Janela, Segmentos, Selecao } from '../ui/pecas'
 import { useVendas } from './Pedidos'
@@ -151,10 +151,13 @@ function EscolherProduto({ catalogo: c, fechar }: { catalogo: CatalogoCompleto; 
 
 function Registrar({ abrir: { alvo, custo, quantidade }, catalogo: c, saldos, fechar }: { abrir: Abrir; catalogo: CatalogoCompleto; saldos: Map<string, number>; fechar: () => void }) {
   const { banco } = useDados()
+  // Linhas da mesma parte ficam juntas, na ordem da ficha.
+  const partes = [...new Set(custo.materiais.map(x => x.uso?.toLocaleLowerCase('pt-BR')))]
+  const porParte = partes.flatMap(u => custo.materiais.filter(x => x.uso?.toLocaleLowerCase('pt-BR') === u))
   const previsto = (n: number, tipo: Producao['tipo']) => ({
     h: String(Math.floor((custo.impressao_min * n) / 60)), m: String((custo.impressao_min * n) % 60),
     // Impressão perdida normalmente não gasta caixa, cartão e outros insumos.
-    itens: custo.materiais.map(x => ({ id: x.material_id, qtd: mostrarDecimal(tipo === 'perda' && c.materiais.get(x.material_id)?.tipo === 'insumo' ? 0 : x.quantidade_mil * n, 3, 0) })),
+    itens: porParte.map(x => ({ id: x.material_id, uso: x.uso, qtd: mostrarDecimal(tipo === 'perda' && c.materiais.get(x.material_id)?.tipo === 'insumo' ? 0 : x.quantidade_mil * n, 3, 0) })),
   })
   const [tipo, setTipo] = useState<Producao['tipo']>('producao')
   const [qtd, setQtd] = useState(String(quantidade))
@@ -171,8 +174,8 @@ function Registrar({ abrir: { alvo, custo, quantidade }, catalogo: c, saldos, fe
     if (!n || n > 100_000) return setErro('Informe uma quantidade a partir de 1.')
     if (h === undefined || m === undefined || (h ?? 0) > 100_000) return setErro('O tempo precisa ser um número inteiro.')
     if (itens.some(x => x.quantidade_mil === undefined)) return setErro('Informe as quantidades de material como 12,5.')
-    if (!data) return setErro('Informe a data.')
-    const falha = await registrarProducao(banco, alvo, { tipo, quantidade: n, impressao_min: (h ?? 0) * 60 + (m ?? 0), motivo: motivo.trim() || null, data, materiais: itens.map(x => ({ ...x, quantidade_mil: x.quantidade_mil ?? 0 })) })
+    if (!dataValida(data)) return setErro('Informe a data.')
+    const falha = await registrarProducao(banco, alvo, { tipo, quantidade: n, impressao_min: (h ?? 0) * 60 + (m ?? 0), motivo: motivo.trim() || null, data, materiais: juntarMateriais(itens.map(x => ({ ...x, quantidade_mil: x.quantidade_mil ?? 0 }))) })
     if (falha) setErro(falha); else fechar()
   }
   return <Janela titulo={alvo.descricao} fechar={fechar}><form noValidate onSubmit={enviar}>
@@ -186,7 +189,7 @@ function Registrar({ abrir: { alvo, custo, quantidade }, catalogo: c, saldos, fe
     <p className="suave">Já vem com o previsto. Corrija se foi diferente. O estoque baixa ao salvar.</p>
     <div className="dupla"><Campo rotulo="Impressão" depois="h" numerico valor={t.h} mudar={h => setT({ ...t, h })} /><Campo rotulo="Minutos" depois="min" numerico valor={t.m} mudar={m => setT({ ...t, m })} /></div>
     {t.itens.map((x, k) => { const m = c.materiais.get(x.id); return <div className="dupla" key={k}>
-      <Selecao rotulo={m?.tipo === 'insumo' ? 'Insumo' : 'Filamento'} valor={x.id} mudar={id => trocar(k, { id })} opcoes={opcoes(x.id)} />
+      <Selecao rotulo={(m?.tipo === 'insumo' ? 'Insumo' : 'Filamento') + (x.uso ? ` para ${x.uso}` : '')} valor={x.id} mudar={id => trocar(k, { id })} opcoes={opcoes(x.id)} />
       <Campo rotulo={`Gasto (tem ${quantia(saldos.get(x.id) ?? 0, m?.unidade ?? '')})`} depois={m?.unidade} numerico valor={x.qtd} mudar={v => trocar(k, { qtd: v })} />
     </div> })}
     {erro && <p role="alert" className="aviso ruim">{erro}</p>}

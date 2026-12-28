@@ -12,7 +12,9 @@ export interface Catalogo {
   materiais: Map<string, Material>
   variacoes: Map<string, Variacao>
 }
-export interface Parcela { material: Material; quantidade_mil: number; descarte_mil: number; centavos: number }
+/** `usos` separa o total (com descarte) por parte da peça. */
+export interface Parcela { material: Material; quantidade_mil: number; descarte_mil: number; centavos: number; usos: Uso[] }
+export interface Uso { uso: string; quantidade_mil: number }
 export interface Custo {
   filamentos: Parcela[]; insumos: Parcela[]
   filamento: number; energia: number; desgaste: number; falhas: number; producao: number
@@ -31,7 +33,7 @@ export function contem(de: string, alvo: string, variacoes: Map<string, Variacao
 }
 
 export function calcularCusto(ficha: Ficha, { config, materiais, variacoes }: Catalogo): Custo {
-  const usados = new Map<string, { quantidade_mil: number; descarte_mil: number }>()
+  const usados = new Map<string, { quantidade_mil: number; descarte_mil: number; usos: Uso[] }>()
   const faltando = new Set<string>()
   let impressao_min = 0, trabalho_min = 0
 
@@ -39,8 +41,12 @@ export function calcularCusto(ficha: Ficha, { config, materiais, variacoes }: Ca
     impressao_min += f.impressao_min * vezes
     trabalho_min += f.trabalho_min * vezes
     for (const i of f.itens) {
-      const u = usados.get(i.material_id) ?? { quantidade_mil: 0, descarte_mil: 0 }
-      usados.set(i.material_id, { quantidade_mil: u.quantidade_mil + i.quantidade_mil * vezes, descarte_mil: u.descarte_mil + i.descarte_mil * vezes })
+      const u = usados.get(i.material_id) ?? { quantidade_mil: 0, descarte_mil: 0, usos: [] }
+      const uso = i.uso ?? '', total = (i.quantidade_mil + i.descarte_mil) * vezes
+      const igual = u.usos.find(x => x.uso.toLocaleLowerCase('pt-BR') === uso.toLocaleLowerCase('pt-BR'))
+      if (igual) igual.quantidade_mil += total
+      else u.usos.push({ uso, quantidade_mil: total })
+      usados.set(i.material_id, { quantidade_mil: u.quantidade_mil + i.quantidade_mil * vezes, descarte_mil: u.descarte_mil + i.descarte_mil * vezes, usos: u.usos })
     }
     for (const c of f.componentes) {
       const v = variacoes.get(c.variacao_id)

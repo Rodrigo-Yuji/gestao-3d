@@ -6,7 +6,7 @@ import { CATEGORIAS, gerarRecorrentes } from '../dados/despesas'
 import { hoje } from '../dados/estoque'
 import type { Despesa, Recorrencia } from '../dados/tipos'
 import { vivos } from '../dados/vendas'
-import { dataBR, lerDecimal, mostrarDecimal, nomeMes, reais } from '../numeros'
+import { dataBR, dataValida, lerDecimal, mostrarDecimal, nomeMes, reais } from '../numeros'
 import { Campo, Janela, Selecao, Texto } from '../ui/pecas'
 
 type Edicao = { despesa?: Despesa; recorrencia?: Recorrencia }
@@ -58,7 +58,8 @@ function EditarDespesa({ despesa: x, recorrencia: rec, fechar }: Edicao & { fech
       await salvar(banco, 'recorrencias', rec.id, { ...comum, dia })
       return fechar()
     }
-    if (!t.data) return setErro('Informe o vencimento.')
+    if (!dataValida(t.data)) return setErro('Informe o vencimento, como 25/12/2026.')
+    if (t.paga && !dataValida(t.paga)) return setErro('Complete a data em que pagou ou deixe vazio.')
     const dados = { ...comum, data: t.data, paga_em: t.paga || null, observacao: t.observacao.trim() || null }
     if (x) await salvar(banco, 'despesas', x.id, dados)
     else if (repete) await gravar(banco, async () => {
