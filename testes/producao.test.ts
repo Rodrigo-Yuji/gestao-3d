@@ -6,9 +6,9 @@ import { lerCatalogo } from '../src/dados/catalogo'
 import { somarSaldos } from '../src/dados/estoque'
 import { ajustarProntos, desfazerProducao, juntarMateriais, necessidades, registrarProducao, somarProntos, usarProntos, type Registro } from '../src/dados/producao'
 import { sincronizar } from '../src/dados/sincronizar'
-import { COLUNAS, type ItemPedido } from '../src/dados/tipos'
+import { COLUNAS, type CustoCopiado, type ItemPedido } from '../src/dados/tipos'
 import { mudarEtapa } from '../src/dados/vendas'
-import { copiarCusto } from '../src/pedidos'
+import { comPartes, copiarCusto } from '../src/pedidos'
 import { loja } from './loja'
 import { Servidor } from './servidor'
 
@@ -29,6 +29,19 @@ async function fabrica(aceitar = true) {
 }
 
 describe('produção', () => {
+  it('pedido antigo ganha as partes da ficha de hoje, sem mudar o total', () => {
+    const m = (material_id: string, quantidade_mil: number, uso?: string) => ({ material_id, quantidade_mil, ...(uso && { uso }) })
+    const com = (...materiais: ReturnType<typeof m>[]) => ({ materiais }) as CustoCopiado
+    const ficha = com(m('pr', 1310, 'Relevo'), m('pr', 18_050, 'Base'), m('br', 21_060, 'Fundo'))
+    expect(comPartes(com(m('pr', 19_360), m('br', 21_060), m('caixa', 1000)), ficha).materiais).toEqual([...ficha.materiais, m('caixa', 1000)])
+    // A ficha mudou depois: divide na mesma proporção.
+    const outra = comPartes(com(m('pr', 1001)), com(m('pr', 1, 'a'), m('pr', 1, 'b'), m('pr', 1, 'c'))).materiais
+    expect(outra.reduce((t, x) => t + x.quantidade_mil, 0)).toBe(1001)
+    expect(outra.map(x => x.uso)).toEqual(['a', 'b', 'c'])
+    const nova = com(m('pr', 10, 'Placa'))
+    expect(comPartes(nova, ficha)).toBe(nova)
+    expect(comPartes(com(m('pr', 10)), com(m('pr', 20))).materiais).toEqual([m('pr', 10)])
+  })
   it('mostra o filamento por parte e lança um movimento só por material', async () => {
     const { b, variacao, material_id } = await loja()
     const parte = (quantidade_mil: number, descarte_mil: number, uso?: string) => ({ material_id, quantidade_mil, descarte_mil, ...(uso && { uso }) })

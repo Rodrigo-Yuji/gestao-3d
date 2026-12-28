@@ -22,6 +22,23 @@ export function copiarCusto(c: Custo): CustoCopiado {
     faltando: c.faltando,
   }
 }
+/**
+ * Pedido feito antes de a ficha dizer para que serve cada filamento: separa pelas partes da ficha de hoje.
+ * O total de cada material continua o que foi copiado no pedido.
+ */
+export function comPartes(copia: CustoCopiado, hoje: CustoCopiado): CustoCopiado {
+  if (copia.materiais.some(x => x.uso)) return copia
+  return { ...copia, materiais: copia.materiais.flatMap(x => {
+    const partes = hoje.materiais.filter(h => h.material_id === x.material_id), total = partes.reduce((t, h) => t + h.quantidade_mil, 0)
+    if (!total || !partes.some(h => h.uso)) return [x]
+    let resta = x.quantidade_mil
+    return partes.map((h, n) => {
+      const quantidade_mil = n === partes.length - 1 ? resta : Math.min(resta, Math.round((x.quantidade_mil * h.quantidade_mil) / total))
+      resta -= quantidade_mil
+      return { ...h, quantidade_mil }
+    })
+  }) }
+}
 /** Item avulso: só um valor informado. null = você não sabe o custo. */
 export const custoAvulso = (centavos: number | null): CustoCopiado => ({
   filamento_mc: 0, energia_mc: 0, desgaste_mc: 0, falhas_mc: 0, trabalho_mc: 0, insumo_mc: (centavos ?? 0) * 1000,

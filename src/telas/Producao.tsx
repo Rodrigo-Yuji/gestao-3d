@@ -10,7 +10,7 @@ import { ajustarProntos, desfazerProducao, juntarMateriais, necessidades, regist
 import type { CustoCopiado, ItemPedido, Pedido, Producao } from '../dados/tipos'
 import { vivos } from '../dados/vendas'
 import { dataBR, dataValida, duracao, lerDecimal, mostrarDecimal, quantia, reais } from '../numeros'
-import { atrasado, copiarCusto, nomeEtapa, pecasFaltando, pecasFeitas, pendencias, type Feito } from '../pedidos'
+import { atrasado, comPartes, copiarCusto, nomeEtapa, pecasFaltando, pecasFeitas, pendencias, type Feito } from '../pedidos'
 import { Campo, Janela, Segmentos, Selecao } from '../ui/pecas'
 import { useVendas } from './Pedidos'
 
@@ -27,7 +27,10 @@ function useEstoques() {
 }
 
 interface Abrir { alvo: Alvo; custo: CustoCopiado; quantidade: number }
-const doItem = (i: ItemPedido, falta: number): Abrir => ({ alvo: { pedido_id: i.pedido_id, item_id: i.id, variacao_id: i.variacao_id, descricao: i.descricao }, custo: i.custo, quantidade: Math.max(1, falta) })
+function doItem(i: ItemPedido, falta: number, c: CatalogoCompleto): Abrir {
+  const v = i.variacao_id ? c.variacoes.get(i.variacao_id) : undefined
+  return { alvo: { pedido_id: i.pedido_id, item_id: i.id, variacao_id: i.variacao_id, descricao: i.descricao }, custo: v ? comPartes(i.custo, copiarCusto(calcularCusto(v, c))) : i.custo, quantidade: Math.max(1, falta) }
+}
 
 export function Producao() {
   const { banco } = useDados()
@@ -59,7 +62,7 @@ export function Producao() {
                 {trava.length > 0 && <small className="erro">Falta {trava.join('; ')}.</small>}</span>
               {atrasado(p, hoje()) && <span className="etiqueta alerta">Atrasado</span>}
               {temPronto > 0 && <button onClick={() => usarProntos(banco, item, temPronto)}>Usar {temPronto} dos prontos</button>}
-              <button className="principal" disabled={trava.length > 0} onClick={() => setAbrir(doItem(item, falta))}>Registrar impressão</button>
+              <button className="principal" disabled={trava.length > 0} onClick={() => setAbrir(doItem(item, falta, c))}>Registrar impressão</button>
             </li>
           }))}</ul>
         </>}
@@ -120,7 +123,7 @@ export function ProducaoDoPedido({ pedido: p, itens }: { pedido: Pedido; itens: 
         return <li key={i.id} className="linha linha-pedido">
           <span className="cresce"><strong>{i.descricao}</strong><small>{pecasFeitas(i.id, e.feito)} de {i.quantidade} prontas</small></span>
           {pronto > 0 && <button onClick={async () => setErro(await usarProntos(banco, i, pronto))}>Usar {pronto} dos prontos</button>}
-          <button onClick={() => setAbrir(doItem(i, f))}>Registrar impressão</button>
+          <button onClick={() => setAbrir(doItem(i, f, c))}>Registrar impressão</button>
         </li>
       })}</ul>}
       {e.feito.prontos.filter(x => x.pedido_id === p.id && x.tipo === 'venda').length > 0 && p.etapa !== 'cancelado' && <button className="texto" onClick={async () => {
